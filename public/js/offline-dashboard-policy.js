@@ -14,8 +14,16 @@
             if (path === 'inventory-requests') return { kind: 'list' }; if (path === 'inventory-requests/create') return { kind: 'create' };
             const match = path.match(/^inventory-requests\/((?:\d+|local-[a-f0-9-]+))(\/edit)?$/); return match ? { kind: match[2] ? 'edit' : 'detail', id: match[1] } : null;
         },
+        salesOrderRoute(value, base) {
+            const url = new URL(value, base), app = new URL(base); if (url.origin !== app.origin || !url.pathname.startsWith(app.pathname)) return null;
+            const path = url.pathname.slice(app.pathname.length).replace(/\/$/, '');
+            if (path === 'sales-order') return { kind: 'list' };
+            if (path === 'sells/create' && url.searchParams.get('sale_type') === 'sales_order') return { kind: 'create' };
+            const match = path.match(/^sells\/(\d+|local-[a-f0-9-]+)(\/edit)?$/);
+            return match ? { kind: match[2] ? 'edit' : 'detail', id: match[1] } : null;
+        },
         moduleRoute(value, base) {
-            return ['posRoute', 'inventoryRoute', 'productRoute', 'userRoute', 'directoryRoute', 'variationRoute', 'priceGroupRoute', 'unitRoute', 'categoryRoute', 'brandRoute', 'warrantyRoute'].some(name => Boolean(this[name](value, base)));
+            return ['salesOrderRoute', 'posRoute', 'inventoryRoute', 'productRoute', 'userRoute', 'directoryRoute', 'variationRoute', 'priceGroupRoute', 'unitRoute', 'categoryRoute', 'brandRoute', 'warrantyRoute'].some(name => Boolean(this[name](value, base)));
         },
         directoryRoute(value, base) {
             const url = new URL(value, base), app = new URL(base);

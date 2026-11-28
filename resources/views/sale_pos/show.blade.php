@@ -2,13 +2,13 @@
   <div class="modal-content">
     <div class="modal-header">
     <button type="button" class="close no-print" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
-    <h4 class="modal-title" id="modalTitle"> @lang('sale.sell_details') (<b>@if($sell->type == 'sales_order') @lang('restaurant.order_no') @else @lang('sale.invoice_no') @endif :</b> {{ $sell->invoice_no }})
+    <h4 class="modal-title" id="modalTitle"> @lang('sale.sell_details') (<b>@if($sell->type == 'sales_order') @lang('restaurant.order_no') @else @lang('sale.invoice_no') @endif :</b> <span data-offline-so="invoice_no">{{ $sell->invoice_no }}</span>)
     </h4>
 </div>
 <div class="modal-body">
     <div class="row">
       <div class="col-xs-12">
-          <p class="pull-right"><b>@lang('messages.date'):</b> {{ @format_date($sell->transaction_date) }}</p>
+          <p class="pull-right"><b>@lang('messages.date'):</b> <span data-offline-so="transaction_date">{{ @format_date($sell->transaction_date) }}</span></p>
       </div>
     </div>
     <div class="row">
@@ -20,12 +20,12 @@
         }
       @endphp
       <div class="@if(!empty($export_custom_fields)) col-sm-3 @else col-sm-4 @endif">
-        <b>@if($sell->type == 'sales_order') {{ __('restaurant.order_no') }} @else {{ __('sale.invoice_no') }} @endif:</b> #{{ $sell->invoice_no }}<br>
-        <b>{{ __('sale.status') }}:</b> 
+        <b>@if($sell->type == 'sales_order') {{ __('restaurant.order_no') }} @else {{ __('sale.invoice_no') }} @endif:</b> #<span data-offline-so="invoice_no">{{ $sell->invoice_no }}</span><br>
+        <b>{{ __('sale.status') }}:</b>
           @if($sell->status == 'draft' && $sell->is_quotation == 1)
             {{ __('lang_v1.quotation') }}
           @else
-            {{ $statuses[$sell->status] ?? __('sale.' . $sell->status) }}
+            <span data-offline-so="status_label">{{ $statuses[$sell->status] ?? __('sale.' . $sell->status) }}</span>
           @endif
         <br>
         @if($sell->type != 'sales_order')
@@ -33,16 +33,16 @@
           @endif
         @endif
         @if(!empty($custom_labels['sell']['custom_field_1']))
-          <br><strong>{{$custom_labels['sell']['custom_field_1'] ?? ''}}: </strong> {{$sell->custom_field_1}}
+          <br><strong>{{$custom_labels['sell']['custom_field_1'] ?? ''}}: </strong> <span data-offline-so="custom_field_1">{{$sell->custom_field_1}}</span>
         @endif
         @if(!empty($custom_labels['sell']['custom_field_2']))
-          <br><strong>{{$custom_labels['sell']['custom_field_2'] ?? ''}}: </strong> {{$sell->custom_field_2}}
+          <br><strong>{{$custom_labels['sell']['custom_field_2'] ?? ''}}: </strong> <span data-offline-so="custom_field_2">{{$sell->custom_field_2}}</span>
         @endif
         @if(!empty($custom_labels['sell']['custom_field_3']))
-          <br><strong>{{$custom_labels['sell']['custom_field_3'] ?? ''}}: </strong> {{$sell->custom_field_3}}
+          <br><strong>{{$custom_labels['sell']['custom_field_3'] ?? ''}}: </strong> <span data-offline-so="custom_field_3">{{$sell->custom_field_3}}</span>
         @endif
         @if(!empty($custom_labels['sell']['custom_field_4']))
-          <br><strong>{{$custom_labels['sell']['custom_field_4'] ?? ''}}: </strong> {{$sell->custom_field_4}}
+          <br><strong>{{$custom_labels['sell']['custom_field_4'] ?? ''}}: </strong> <span data-offline-so="custom_field_4">{{$sell->custom_field_4}}</span>
         @endif
 
         @if(!empty($sales_orders))
@@ -63,9 +63,9 @@
         @if($sell->document_path)
           <br>
           <br>
-          <a href="{{$sell->document_path}}" 
+          <a href="{{$sell->document_path}}"
           download="{{$sell->document_name}}" class="tw-dw-btn tw-dw-btn-xs tw-dw-btn-outline tw-dw-btn-accent pull-left no-print">
-            <i class="fa fa-download"></i> 
+            <i class="fa fa-download"></i>
               &nbsp;{{ __('purchase.download_document') }}
           </a>
         @endif
@@ -74,7 +74,7 @@
         @if(!empty($sell->contact->supplier_business_name))
           {{ $sell->contact->supplier_business_name }}<br>
         @endif
-        <b>{{ __('sale.customer_name') }}:</b> {{ $sell->contact->name }}<br>
+        <b>{{ __('sale.customer_name') }}:</b> <span data-offline-so="contact_name">{{ $sell->contact->name }}</span><br>
         <b>{{ __('business.address') }}:</b><br>
         @if(!empty($sell->billing_address()))
           {{$sell->billing_address()}}
@@ -97,7 +97,7 @@
               {{__('business.email')}}: {{ $sell->contact->email }}
           @endif
         @endif
-        
+
       </div>
       <div class="@if(!empty($export_custom_fields)) col-sm-3 @else col-sm-4 @endif">
       @if(in_array('tables' ,$enabled_modules))
@@ -110,35 +110,35 @@
       @endif
 
       <strong>@lang('sale.shipping'):</strong>
-      <span class="label @if(!empty($shipping_status_colors[$sell->shipping_status])) {{$shipping_status_colors[$sell->shipping_status]}} @else {{'bg-gray'}} @endif">{{$shipping_statuses[$sell->shipping_status] ?? '' }}</span><br>
+      <span data-offline-so="shipping_status_label" class="label @if(!empty($shipping_status_colors[$sell->shipping_status])) {{$shipping_status_colors[$sell->shipping_status]}} @else {{'bg-gray'}} @endif">{{$shipping_statuses[$sell->shipping_status] ?? '' }}</span><br>
       @if(!empty($sell->shipping_address()))
         {{$sell->shipping_address()}}
       @else
-        {{$sell->shipping_address ?? '--'}}
+        <span data-offline-so="shipping_address">{{$sell->shipping_address ?? '--'}}</span>
       @endif
       @if(!empty($sell->delivered_to))
-        <br><strong>@lang('lang_v1.delivered_to'): </strong> {{$sell->delivered_to}}
+        <br><strong>@lang('lang_v1.delivered_to'): </strong> <span data-offline-so="delivered_to">{{$sell->delivered_to}}</span>
       @endif
 
       @if(!empty($sell->delivery_person_user->first_name))
         <br><strong>@lang('lang_v1.delivery_person'): </strong> {{$sell->delivery_person_user->surname}} {{$sell->delivery_person_user->first_name}}     {{$sell->delivery_person_user->last_name}}
       @endif
 
-      
+
       @if(!empty($sell->shipping_custom_field_1))
-        <br><strong>{{$custom_labels['shipping']['custom_field_1'] ?? ''}}: </strong> {{$sell->shipping_custom_field_1}}
+        <br><strong>{{$custom_labels['shipping']['custom_field_1'] ?? ''}}: </strong> <span data-offline-so="shipping_custom_field_1">{{$sell->shipping_custom_field_1}}</span>
       @endif
       @if(!empty($sell->shipping_custom_field_2))
-        <br><strong>{{$custom_labels['shipping']['custom_field_2'] ?? ''}}: </strong> {{$sell->shipping_custom_field_2}}
+        <br><strong>{{$custom_labels['shipping']['custom_field_2'] ?? ''}}: </strong> <span data-offline-so="shipping_custom_field_2">{{$sell->shipping_custom_field_2}}</span>
       @endif
       @if(!empty($sell->shipping_custom_field_3))
-        <br><strong>{{$custom_labels['shipping']['custom_field_3'] ?? ''}}: </strong> {{$sell->shipping_custom_field_3}}
+        <br><strong>{{$custom_labels['shipping']['custom_field_3'] ?? ''}}: </strong> <span data-offline-so="shipping_custom_field_3">{{$sell->shipping_custom_field_3}}</span>
       @endif
       @if(!empty($sell->shipping_custom_field_4))
-        <br><strong>{{$custom_labels['shipping']['custom_field_4'] ?? ''}}: </strong> {{$sell->shipping_custom_field_4}}
+        <br><strong>{{$custom_labels['shipping']['custom_field_4'] ?? ''}}: </strong> <span data-offline-so="shipping_custom_field_4">{{$sell->shipping_custom_field_4}}</span>
       @endif
       @if(!empty($sell->shipping_custom_field_5))
-        <br><strong>{{$custom_labels['shipping']['custom_field_5'] ?? ''}}: </strong> {{$sell->shipping_custom_field_5}}
+        <br><strong>{{$custom_labels['shipping']['custom_field_5'] ?? ''}}: </strong> <span data-offline-so="shipping_custom_field_5">{{$sell->shipping_custom_field_5}}</span>
       @endif
       @php
         $medias = $sell->media->where('model_media_type', 'shipping_document')->all();
@@ -154,17 +154,17 @@
         @endif
         @if(!empty($sell->types_of_service->enable_custom_fields))
           <strong>{{ $custom_labels['types_of_service']['custom_field_1'] ?? __('lang_v1.service_custom_field_1' )}}:</strong>
-          {{$sell->service_custom_field_1}}<br>
+          <span data-offline-so="service_custom_field_1">{{$sell->service_custom_field_1}}</span><br>
           <strong>{{ $custom_labels['types_of_service']['custom_field_2'] ?? __('lang_v1.service_custom_field_2' )}}:</strong>
-          {{$sell->service_custom_field_2}}<br>
+          <span data-offline-so="service_custom_field_2">{{$sell->service_custom_field_2}}</span><br>
           <strong>{{ $custom_labels['types_of_service']['custom_field_3'] ?? __('lang_v1.service_custom_field_3' )}}:</strong>
-          {{$sell->service_custom_field_3}}<br>
+          <span data-offline-so="service_custom_field_3">{{$sell->service_custom_field_3}}</span><br>
           <strong>{{ $custom_labels['types_of_service']['custom_field_4'] ?? __('lang_v1.service_custom_field_4' )}}:</strong>
-          {{$sell->service_custom_field_4}}<br>
+          <span data-offline-so="service_custom_field_4">{{$sell->service_custom_field_4}}</span><br>
           <strong>{{ $custom_labels['types_of_service']['custom_field_5'] ?? __('lang_v1.custom_field', ['number' => 5])}}:</strong>
-          {{$sell->service_custom_field_5}}<br>
+          <span data-offline-so="service_custom_field_5">{{$sell->service_custom_field_5}}</span><br>
           <strong>{{ $custom_labels['types_of_service']['custom_field_6'] ?? __('lang_v1.custom_field', ['number' => 6])}}:</strong>
-          {{$sell->service_custom_field_6}}
+          <span data-offline-so="service_custom_field_6">{{$sell->service_custom_field_6}}</span>
         @endif
       @endif
       </div>
@@ -247,7 +247,7 @@
                     ( {{ __('lang_v1.change_return') }} )
                   @endif
                 </td>
-                <td>@if($payment_line->note) 
+                <td>@if($payment_line->note)
                   {{ ucfirst($payment_line->note) }}
                   @else
                   --
@@ -265,14 +265,14 @@
             <tr>
               <th>{{ __('sale.total') }}: </th>
               <td></td>
-              <td><span class="display_currency pull-right" data-currency_symbol="true">{{ $sell->total_before_tax }}</span></td>
+              <td><span class="display_currency pull-right" data-currency_symbol="true"><span data-offline-so="total_before_tax">{{ $sell->total_before_tax }}</span></span></td>
             </tr>
             <tr>
               <th>{{ __('sale.discount') }}:</th>
               <td><b>(-)</b></td>
               <td>
                 <div class="pull-right">
-                  <span class="display_currency" @if( $sell->discount_type == 'fixed') data-currency_symbol="true" @endif>{{ $sell->discount_amount }}</span> @if( $sell->discount_type == 'percentage') {{ '%'}} @endif
+                  <span class="display_currency" @if( $sell->discount_type == 'fixed') data-currency_symbol="true" @endif><span data-offline-so="discount_amount">{{ $sell->discount_amount }}</span></span> @if( $sell->discount_type == 'percentage') {{ '%'}} @endif
                   @if($sell->discount_type == 'percentage')
                     @php
                       $calculated_discount = ($sell->total_before_tax * $sell->discount_amount) / 100;
@@ -286,20 +286,20 @@
               <tr>
                 <th>{{ __('lang_v1.packing_charge') }}:</th>
                 <td><b>(+)</b></td>
-                <td><div class="pull-right"><span class="display_currency" @if( $sell->packing_charge_type == 'fixed') data-currency_symbol="true" @endif>{{ $sell->packing_charge }}</span> @if( $sell->packing_charge_type == 'percent') {{ '%'}} @endif </div></td>
+                <td><div class="pull-right"><span class="display_currency" @if( $sell->packing_charge_type == 'fixed') data-currency_symbol="true" @endif><span data-offline-so="packing_charge">{{ $sell->packing_charge }}</span></span> @if( $sell->packing_charge_type == 'percent') {{ '%'}} @endif </div></td>
               </tr>
             @endif
             @if(session('business.enable_rp') == 1 && !empty($sell->rp_redeemed) )
               <tr>
                 <th>{{session('business.rp_name')}}:</th>
                 <td><b>(-)</b></td>
-                <td> <span class="display_currency pull-right" data-currency_symbol="true">{{ $sell->rp_redeemed_amount }}</span></td>
+                <td> <span class="display_currency pull-right" data-currency_symbol="true"><span data-offline-so="rp_redeemed_amount">{{ $sell->rp_redeemed_amount }}</span></span></td>
               </tr>
             @endif
             <tr>
               <th>{{ __('sale.order_tax') }}:</th>
               <td><b>(+)</b></td>
-              <td class="text-right">
+              <td class="text-right" data-offline-so="order_tax">
                 @if(!empty($order_taxes))
                   @foreach($order_taxes as $k => $v)
                     <strong><small>{{$k}}</small></strong> - <span class="display_currency pull-right" data-currency_symbol="true">{{ $v }}</span><br>
@@ -325,48 +325,48 @@
             </tr>
             @endif
             <tr>
-              <th>{{ __('sale.shipping') }}: @if($sell->shipping_details)({{$sell->shipping_details}}) @endif</th>
+              <th>{{ __('sale.shipping') }}: @if($sell->shipping_details)(<span data-offline-so="shipping_details">{{$sell->shipping_details}}</span>) @endif</th>
               <td><b>(+)</b></td>
-              <td><span class="display_currency pull-right" data-currency_symbol="true">{{ $sell->shipping_charges }}</span></td>
+              <td><span class="display_currency pull-right" data-currency_symbol="true"><span data-offline-so="shipping_charges">{{ $sell->shipping_charges }}</span></span></td>
             </tr>
 
             @if( !empty( $sell->additional_expense_value_1 )  && !empty( $sell->additional_expense_key_1 ))
               <tr>
-                <th>{{ $sell->additional_expense_key_1 }}:</th>
+                <th><span data-offline-so="additional_expense_key_1">{{ $sell->additional_expense_key_1 }}</span>:</th>
                 <td><b>(+)</b></td>
-                <td><span class="display_currency pull-right" >{{ $sell->additional_expense_value_1 }}</span></td>
+                <td><span class="display_currency pull-right" ><span data-offline-so="additional_expense_value_1">{{ $sell->additional_expense_value_1 }}</span></span></td>
               </tr>
             @endif
             @if( !empty( $sell->additional_expense_value_2 )  && !empty( $sell->additional_expense_key_2 ))
               <tr>
-                <th>{{ $sell->additional_expense_key_2 }}:</th>
+                <th><span data-offline-so="additional_expense_key_2">{{ $sell->additional_expense_key_2 }}</span>:</th>
                 <td><b>(+)</b></td>
-                <td><span class="display_currency pull-right" >{{ $sell->additional_expense_value_2 }}</span></td>
+                <td><span class="display_currency pull-right" ><span data-offline-so="additional_expense_value_2">{{ $sell->additional_expense_value_2 }}</span></span></td>
               </tr>
             @endif
             @if( !empty( $sell->additional_expense_value_3 )  && !empty( $sell->additional_expense_key_3 ))
               <tr>
-                <th>{{ $sell->additional_expense_key_3 }}:</th>
+                <th><span data-offline-so="additional_expense_key_3">{{ $sell->additional_expense_key_3 }}</span>:</th>
                 <td><b>(+)</b></td>
-                <td><span class="display_currency pull-right" >{{ $sell->additional_expense_value_3 }}</span></td>
+                <td><span class="display_currency pull-right" ><span data-offline-so="additional_expense_value_3">{{ $sell->additional_expense_value_3 }}</span></span></td>
               </tr>
             @endif
             @if( !empty( $sell->additional_expense_value_4 ) && !empty( $sell->additional_expense_key_4 ))
               <tr>
-                <th>{{ $sell->additional_expense_key_4 }}:</th>
+                <th><span data-offline-so="additional_expense_key_4">{{ $sell->additional_expense_key_4 }}</span>:</th>
                 <td><b>(+)</b></td>
-                <td><span class="display_currency pull-right" >{{ $sell->additional_expense_value_4 }}</span></td>
+                <td><span class="display_currency pull-right" ><span data-offline-so="additional_expense_value_4">{{ $sell->additional_expense_value_4 }}</span></span></td>
               </tr>
             @endif
             <tr>
               <th>{{ __('lang_v1.round_off') }}: </th>
               <td></td>
-              <td><span class="display_currency pull-right" data-currency_symbol="true">{{ $sell->round_off_amount }}</span></td>
+              <td><span class="display_currency pull-right" data-currency_symbol="true"><span data-offline-so="round_off_amount">{{ $sell->round_off_amount }}</span></span></td>
             </tr>
             <tr>
               <th>{{ __('sale.total_payable') }}: </th>
               <td></td>
-              <td><span class="display_currency pull-right" data-currency_symbol="true">{{ $sell->final_total }}</span></td>
+              <td><span class="display_currency pull-right" data-currency_symbol="true"><span data-offline-so="final_total">{{ $sell->final_total }}</span></span></td>
             </tr>
             @if($sell->type != 'sales_order')
             <tr>
@@ -392,7 +392,7 @@
     <div class="row">
       <div class="col-sm-6">
         <strong>{{ __( 'sale.sell_note')}}:</strong><br>
-        <p class="well well-sm no-shadow bg-gray">
+        <p data-offline-so="staff_note" class="well well-sm no-shadow bg-gray">
           @if($sell->additional_notes)
             {!! nl2br($sell->additional_notes) !!}
           @else

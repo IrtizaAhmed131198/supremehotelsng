@@ -109,8 +109,8 @@
         }
         return form;
     }
-    async function productRow(path, params) {
-        await offlineStore.identity(); const cfg = await config(), url = target(path); let match = url.pathname.match(/get_product_row\/(\d+|null|local-[a-f0-9-]+)\/(\d+)$/);
+    async function productRow(path, params, options = {}) {
+        await offlineStore.identity(); const cfg = options.config || await config(), collection = options.collection || 'pos-products', url = target(path); let match = url.pathname.match(/get_product_row\/(\d+|null|local-[a-f0-9-]+)\/(\d+)$/);
         if (!match) throw new Error('Invalid offline product lookup.');
         if (match[1] === 'null') {
             const scale = cfg.scale, barcode = String(params.weighing_scale_barcode || '');
@@ -118,11 +118,11 @@
             const code = barcode.slice(String(scale.label_prefix || '').length), skuLength = Number(scale.product_sku_length) + 1, qtyLength = Number(scale.qty_length) + 1, decimalLength = Number(scale.qty_length_decimal) + 1;
             const sku = code.slice(0, skuLength).replace(/^0+/, ''), integer = code.slice(skuLength, skuLength + qtyLength), fraction = code.slice(skuLength + qtyLength, skuLength + qtyLength + decimalLength);
             if (!/^\d+$/.test(integer) || !/^\d+$/.test(fraction)) throw new Error('Invalid weighing barcode quantity.');
-            const product = (await offlineStore.list('pos-products')).map(row => row.data.record).find(row => String(row.location_id) === match[2] && String(row.sub_sku) === sku);
+            const product = (await offlineStore.list(collection)).map(row => row.data.record).find(row => String(row.location_id) === match[2] && String(row.sub_sku) === sku);
             if (!product) throw new Error('This barcode product is not downloaded at this location.');
             match[1] = String(product.variation_id); params = { ...params, quantity: Number(integer) + Number('0.' + fraction) };
         }
-        const item = (await offlineStore.get('pos-products', match[1] + ':' + match[2]))?.data.record;
+        const item = (await offlineStore.get(collection, match[1] + ':' + match[2]))?.data.record;
         if (!item || (cfg.allowedLocations !== 'all' && !cfg.allowedLocations?.map(Number).includes(Number(match[2])))) throw new Error('This location product is not downloaded for offline POS.');
         const group = String(params.price_group || 0), template = item.rows?.[group] || (item.pendingProduct ? item.rows?.[0] : null); if (!template) throw new Error('This selling-price group has not been downloaded.');
         const quantity = Number(params.quantity || 1); if (!Number.isFinite(quantity) || quantity <= 0) throw new Error('Enter a positive quantity.');

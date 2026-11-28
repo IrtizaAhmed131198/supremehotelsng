@@ -4,7 +4,7 @@
     const base = window.OfflineConfig?.baseUrl || new URL('./', document.baseURI).href;
     const MAX_REQUESTS = 4, DEADLINE = 60000;
     let running = false, reconnect = false, resumeTimer;
-    const allowed = new Set(['party-records', 'customerGroup-records', 'unit-records', 'brand-records', 'category-records', 'variation-records', 'price-group-records', 'warranty-records', 'product-table', 'user-table', 'inventory-records', 'inventory-products', 'pos-records', 'pos-products', 'pos-customers']);
+    const allowed = new Set(['party-records', 'customerGroup-records', 'unit-records', 'brand-records', 'category-records', 'variation-records', 'price-group-records', 'warranty-records', 'product-table', 'user-table', 'inventory-records', 'inventory-products', 'pos-records', 'pos-products', 'pos-customers', 'sales-order-records', 'sales-order-products']);
     async function active(owner) { if (!navigator.onLine || !offlineApp.connected || (await offlineStore.identity()).scope !== owner.scope) throw new Error('Workspace preparation paused.'); }
     async function request(path, owner, data, deadline) {
         await active(owner); const time = Math.min(25000, deadline - Date.now()); if (time <= 0) throw new Error('Workspace preparation budget reached.');
@@ -120,7 +120,8 @@
                         for (const [path, batch] of Object.entries(response.modules || {})) {
                             const module = bundle.modules.find(module => module.path === path);
                             if (!module || !Object.hasOwn(progress.cursors, path) || !Array.isArray(batch.entries) || !Array.isArray(batch.ids) || batch.next < progress.cursors[path]) throw new Error('Invalid offline data cursor.');
-                            if (module.collection === 'pos-products') await assets({ pages: Object.fromEntries(batch.entries.map(entry => [entry.id, (entry.record?.suggestion || '') + (entry.record?.featured || '')])) }, owner, deadline);
+                            if (['pos-products', 'sales-order-products'].includes(module.collection)) await assets({ pages: Object.fromEntries(batch.entries.map(entry => [entry.id, (entry.record?.suggestion || '') + (entry.record?.featured || '')])) }, owner, deadline);
+                            if (module.collection === 'sales-order-records') await assets({ pages: Object.fromEntries(batch.entries.map(entry => [entry.id, (entry.record?.edit_html || '') + (entry.record?.detail_html || '') + (entry.record?.status_html || '')])) }, owner, deadline);
                             if (module.collection === 'pos-records') await assets({ pages: Object.fromEntries(batch.entries.flatMap(entry => Object.entries(entry.record?.action_views || {}).map(([key, html]) => [entry.id + ':' + key, html]))) }, owner, deadline);
                             if (batch.options) await offlineStore.put('workspace-options', path, batch.options, 'business', owner.scope);
                             for (const entry of batch.entries) await persist(module, entry, owner);

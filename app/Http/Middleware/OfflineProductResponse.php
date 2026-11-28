@@ -8,7 +8,7 @@ class OfflineProductResponse
 {
     public function handle($request, Closure $next)
     {
-        $userRead = preg_match('~^(?:(?:users|inventory-requests|pos)(?:/create|/\d+(?:/edit)?)?|reports/staff-referral-bonus-details/\d+|(?:variation-templates|selling-price-group|units|brands|warranties|customer-group)(?:/create|/\d+/edit)?)$~', $request->path()) ||
+        $userRead = preg_match('~^(?:(?:users|inventory-requests|pos|sells|sales-order)(?:/create|/\d+(?:/edit)?)?|reports/staff-referral-bonus-details/\d+|(?:variation-templates|selling-price-group|units|brands|warranties|customer-group)(?:/create|/\d+/edit)?)$~', $request->path()) ||
             (preg_match('~^contacts(?:/create|/\d+/edit)?$~', $request->path()) && (in_array($request->input('type'), ['supplier', 'customer'], true) || $request->path() !== 'contacts'));
         if ($userRead && str_starts_with($request->path(), 'reports/')) abort_unless($request->user()?->can('user.view'), 403);
         $response = $next($request);

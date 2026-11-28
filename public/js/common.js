@@ -1,6 +1,6 @@
 //This file contains all common functionality for the application
 $(document).on('submit', 'form', function(e) {
-    if (!__is_online() && !window.offlinePos?.handlesForm(this) && !window.offlinePosActions?.handlesForm(this)) {
+    if (!__is_online() && !window.offlinePos?.handlesForm(this) && !window.offlinePosActions?.handlesForm(this) && !window.offlineSalesOrders?.handlesForm(this)) {
         e.preventDefault();
         toastr.error(LANG.not_connected_to_a_network);
         return false;
@@ -14,7 +14,7 @@ $(document).ready(function() {
 
     $.ajaxSetup({
         beforeSend: function(jqXHR, settings) {
-            if (!__is_online() && !window.offlineProducts?.canRead(settings) && !window.offlineUsers?.canRead(settings) && !window.offlineVariations?.canRead(settings) && !window.offlinePriceGroups?.canRead(settings) && !window.offlineUnits?.canRead(settings) && !window.offlineCategories?.canRead(settings) && !window.offlineBrands?.canRead(settings) && !window.offlineWarranties?.canRead(settings) && !window.offlineDirectory?.canRead(settings) && !window.offlineWorkspace?.canRead(settings) && !window.offlineInventoryRequests?.canRead(settings) && !window.offlinePos?.canRead(settings) && !window.offlinePosActions?.canRead(settings)) {
+            if (!__is_online() && !window.offlineProducts?.canRead(settings) && !window.offlineUsers?.canRead(settings) && !window.offlineVariations?.canRead(settings) && !window.offlinePriceGroups?.canRead(settings) && !window.offlineUnits?.canRead(settings) && !window.offlineCategories?.canRead(settings) && !window.offlineBrands?.canRead(settings) && !window.offlineWarranties?.canRead(settings) && !window.offlineDirectory?.canRead(settings) && !window.offlineWorkspace?.canRead(settings) && !window.offlineInventoryRequests?.canRead(settings) && !window.offlinePos?.canRead(settings) && !window.offlinePosActions?.canRead(settings) && !window.offlineSalesOrders?.canRead(settings)) {
                 toastr.error(LANG.not_connected_to_a_network);
                 return false;
             }

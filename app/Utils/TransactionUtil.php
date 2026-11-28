@@ -467,7 +467,7 @@ class TransactionUtil extends Util
             $combo_delete_lines = TransactionSellLine::whereIn('parent_sell_line_id', $deleted_lines)->where('children_type', 'combo')->select('id')->get()->toArray();
             $deleted_lines = array_merge($deleted_lines, $combo_delete_lines);
 
-            $adjust_qty = $status_before == 'draft' ? false : true;
+            $adjust_qty = $status_before == 'draft' || $transaction->type === 'sales_order' ? false : true;
 
             $this->deleteSellLines($deleted_lines, $location_id, $adjust_qty);
         }
@@ -5140,7 +5140,12 @@ class TransactionUtil extends Util
             $this->activityLog($transaction, $log_type, null, $log_properities);
 
             // If status is draft direct delete transaction
-            if ($transaction->status == 'draft') {
+            if ($transaction->type === 'sales_order') {
+                // An order never deducted physical stock. Removing its lines must not restore stock.
+                $this->deleteSellLines($transaction->sell_lines->pluck('id')->all(), $transaction->location_id, false);
+                $transaction->payment_lines()->delete();
+                $transaction->delete();
+            } elseif ($transaction->status == 'draft') {
                 foreach ($transaction->sell_lines as $sell_line) {
                     $this->updateSalesOrderLine($sell_line->so_line_id, 0, $sell_line->quantity);
                 }

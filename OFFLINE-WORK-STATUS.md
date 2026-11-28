@@ -21,6 +21,7 @@ Yeh document current working tree ke code ki bunyaad par banaya gaya hai. POS of
 | POS | Product/customer search, category/brand filters, cart, cash/credit/multiple payments, draft/quotation/suspend, create/update/delete queue aur register/version checks |
 | POS supporting controls | Staff referral lookup, prepared service forms, saved rewards display, quick customer/product dependencies, incoming stock, expense queue aur deferred register closing |
 | POS list actions | Native View/Payments/Invoice URL snapshots; Delete, Shipping, Sell Return, invoice activation aur email/SMS notification ki offline queue |
+| Sales Orders | Existing create/list/view/edit/delete, filters, product/customer lookup, local order IDs aur permitted status updates; reconnect par idempotent server sync |
 | Inventory Requests | Create/update/delete, approve aur accept operations ki sync handling |
 | Users | Offline forms/data aur dedicated user synchronization |
 | Variation Templates | Dedicated local adapter aur synchronization |
@@ -119,7 +120,7 @@ Automated results aur migration status neeche POS update section mein record hai
 - Add Expense prepared original modal use karta hai. Expense amount, location aur payments validate hote hain aur unique operation ID ke saath synchronize hote hain.
 - Register details last downloaded snapshot ke taur par dikhte hain. Register closing local queue mein save hoti hai aur us register ki pending sales/expenses confirm hone tak server close request wait karti hai. Closing queue hone ke baad nayi offline sales/expenses block hoti hain.
 - Offline preparation chaar batches ke baad short pause leti hai aur isi online visit mein remaining records automatically download karti rehti hai. Network failure par retry loop nahi chalti.
-- Product suggestion images ke assets preparation mein include hote hain. Shell/workspace version `31` aur asset cache version `3` hai, taake updated forms/scripts dobara prepare hon.
+- Product suggestion images ke assets preparation mein include hote hain. Shell/workspace version `32` aur asset cache version `3` hai, taake updated forms/scripts dobara prepare hon.
 
 ### Supporting Sync Endpoints
 
@@ -152,8 +153,8 @@ Automated results aur migration status neeche POS update section mein record hai
 
 - JavaScript suite: `tests/offline/*.cjs`.
 - Backend suite: `php artisan test --filter=Offline`, isolated test database ke saath.
-- JavaScript result: **166 passed, 0 failed**.
-- Backend result: **126 passed**.
+- JavaScript result: **174 passed, 0 failed**.
+- Backend result: **135 passed**.
 - `offline_operations` migration application database mein **Ran**, batch **23** report hui; koi nayi migration apply nahi ki gayi.
 - Actual authenticated browser session, printer aur physical network disconnect is session mein verify nahi hue.
 
@@ -236,6 +237,19 @@ Existing dropdown, buttons, modals aur forms ka native markup use hota hai. Is u
 - New logic files: `app/Services/OfflinePosActions.php`, `app/Http/Controllers/OfflinePosActionsController.php`, `public/js/offline-pos-actions.js`.
 - Dedicated adapter checks: **9 JavaScript tests passed**. Backend POS suite mein native snapshots, shipping idempotency, invoice token activation, return validation, permission isolation, payment redaction aur notification delivery claims cover hain.
 - Actual user ke invoices, refunds ya notifications testing ke liye execute/send nahi kiye gaye; backend tests isolated database aur mocked delivery use karte hain. Authenticated browser disconnect/printing validation abhi pending hai.
+
+### Sales Orders: Offline CRUD (28 November 2026)
+
+- Routes wahi hain: `sales-order`, `sells/create?sale_type=sales_order`, `sells/{id}/edit`, existing View modal aur Delete control. Koi naya visible button, field, modal ya layout add nahi hua. Original Blade templates mein sirf data hydration ke nonvisual hooks hain.
+- Online workspace preparation permitted orders, native edit/view/status forms, location products, allowed price groups aur customer reference data download karti hai. Preparation complete hone ke baad offline kaam shuru karein.
+- Create aur edit IndexedDB ke account/business scoped `queue` mein `salesOrder.create` / `salesOrder.update` ke taur par save hote hain. Confirmed order snapshots `sales-order-records`, products `sales-order-products` aur acknowledgements `sales-order-results` mein rehte hain.
+- List/search/filter mein local unsynced orders bhi nazar aate hain. Refresh par saved form aur products restore hote hain. Local create ko pehli confirmed sync se pehle delete karne par uski pending create cancel hoti hai.
+- Reconnect par `/offline/sales-order/sync` existing native sale engine use karta hai. UUID/fingerprint ledger duplicate create/update/delete rokta hai; account, permission, location, business, line ownership aur version dobara check hote hain. Native order/line IDs confirm hone ke baad agle edit mein wahi IDs use hote hain.
+- Sales Order ke liye cash register zaroori nahi. Order payment/stock movement nahi karta. Removed lines aur deleted orders par physical stock restore karne wali native bug bhi fix hui hai.
+- Existing admin status form se ordered/partial/completed changes queue ho sakte hain. Status update financial sale finalize nahi karta. Pending edit ko status action se pehle synchronize karna hota hai.
+- Linked/invoiced orders, nonzero payment entries, expired edit window aur changed server versions par destructive offline overwrite reject hota hai; local changes device par rehte hain. Attachments, reward redemption, recurring/combo/modifier workflows aur conversion to invoice is CRUD scope mein offline enable nahi kiye gaye.
+- Dedicated coverage: **8 JavaScript tests + 9 backend tests**; native create/update/delete, missing references, uncertain retries, scoped ownership, permissions, stale versions, native view/product templates, status aur stock neutrality cover hain. Combined regression totals: **174 JS + 135 backend passed**.
+- Live user ke Sales Orders testing ke liye create/update/delete nahi kiye gaye. Authenticated browser mein actual disconnect/reconnect aur printing ki manual acceptance abhi pending hai.
 
 ### Browser Acceptance Checklist
 

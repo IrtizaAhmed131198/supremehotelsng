@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Business;
+use App\Currency;
 use App\Utils\BusinessUtil;
 use Closure;
 use Illuminate\Support\Facades\Auth;
@@ -32,22 +33,24 @@ class SetSessionData
             ];
             $business = Business::findOrFail($user->business_id);
 
-            $currency = $business->currency;
-            $currency_data = ['id' => $currency->id,
-                'code' => $currency->code,
-                'symbol' => $currency->symbol,
-                'thousand_separator' => $currency->thousand_separator,
-                'decimal_separator' => $currency->decimal_separator,
-            ];
-
             $request->session()->put('user', $session_data);
             $request->session()->put('business', $business);
-            $request->session()->put('currency', $currency_data);
 
             //set current financial year to session
             $financial_year = $business_util->getCurrentFinancialYear($business->id);
             $request->session()->put('financial_year', $financial_year);
         }
+
+        // Refresh existing sessions too: currency corrections must not require a new login.
+        $currency = Currency::whereIn('id', Business::where('id', Auth::user()->business_id)
+            ->select('currency_id'))->firstOrFail();
+        $request->session()->put('currency', [
+            'id' => $currency->id,
+            'code' => $currency->code,
+            'symbol' => $currency->symbol,
+            'thousand_separator' => $currency->thousand_separator,
+            'decimal_separator' => $currency->decimal_separator,
+        ]);
 
         return $next($request);
     }

@@ -7,8 +7,9 @@ importScripts(new URL('js/offline-dashboard-policy.js', APP_BASE).href);
 importScripts(new URL('js/offline-workspace-render.js', APP_BASE).href);
 importScripts(new URL('js/offline-inventory-data.js', APP_BASE).href);
 importScripts(new URL('js/offline-pos-data.js', APP_BASE).href);
-const CACHE = 'innfusion-shell-v31:' + APP_BASE.pathname;
-const SHELL = ['offline.html', 'css/offline.css', 'js/offline-store.js',
+importScripts(new URL('js/offline-sales-orders-data.js', APP_BASE).href);
+const CACHE = 'innfusion-shell-v32:' + APP_BASE.pathname;
+const SHELL = ['offline.html', 'css/offline.css', 'js/offline-store.js', 'js/offline-sales-orders-data.js', 'js/offline-sales-orders.js',
     'js/sync-manager.js', 'js/offline-handler.js', 'js/offline-catalogue.js',
     'js/offline-dashboard.js', 'js/offline-dashboard-policy.js', 'js/offline-dashboard-data.js',
     'js/offline-dashboard-filters.js', 'js/offline-products-data.js', 'js/offline-products.js', 'js/offline-users.js', 'js/offline-variations.js', 'js/offline-price-groups.js', 'js/offline-units.js', 'js/offline-categories.js', 'js/offline-brands.js', 'js/offline-warranties.js', 'js/offline-directory.js', 'js/offline-workspace-render.js', 'js/offline-workspace.js', 'js/offline-inventory-data.js', 'js/offline-inventory.js', 'js/offline-pos-data.js', 'js/offline-pos.js', 'js/offline-pos-actions.js'].map(path => new URL(path, APP_BASE).href);
@@ -31,7 +32,7 @@ async function saveOriginalProductPage(request, response) {
     html = html.replace(/<(?:meta|input)\b(?=[^>]*name=["'](?:csrf-token|_token)["'])[^>]*>/gi, tag =>
         tag.replace(/(?:content|value)=["'][^"']*["']/i, match => match.split('=')[0] + '=""'));
     html = html.replace(/<html\b/i, '<html data-offline-product-page="true"');
-    if (offlineDashboardPolicy.posRoute(request.url, APP_BASE.href)) html = offlinePosData.stripSecrets(html);
+    if (offlineDashboardPolicy.posRoute(request.url, APP_BASE.href) || offlineDashboardPolicy.salesOrderRoute(request.url, APP_BASE.href)) html = offlinePosData.stripSecrets(html);
     const collection = offlineDashboardPolicy.posRoute(request.url, APP_BASE.href) ? 'pos-pages' : offlineDashboardPolicy.inventoryRoute(request.url, APP_BASE.href) ? 'inventory-pages'
         : offlineDashboardPolicy.directoryRoute(request.url, APP_BASE.href) ? 'directory-pages'
         : offlineDashboardPolicy.warrantyRoute(request.url, APP_BASE.href) ? 'warranty-pages'
@@ -123,6 +124,11 @@ self.addEventListener('fetch', event => {
         event.respondWith((async () => {
             let networkResponse;
             try {
+                const orderRoute = offlineDashboardPolicy.salesOrderRoute(url.href, APP_BASE.href);
+                if (orderRoute?.id) {
+                    const order = (await offlineSalesOrdersData.state()).get(orderRoute.id);
+                    if (orderRoute.id.startsWith('local-') || order?.pending_operation) throw new Error('Preserve the local sales order.');
+                }
                 if (offlineDashboardPolicy.inventoryRoute(url.href, APP_BASE.href)?.id?.startsWith('local-')) throw new Error('Use the local inventory record.');
                 if (offlineDashboardPolicy.posRoute(url.href, APP_BASE.href)?.id?.startsWith('local-')) throw new Error('Use the local POS sale.');
                 const posEdit = offlineDashboardPolicy.posRoute(url.href, APP_BASE.href);
@@ -153,6 +159,20 @@ self.addEventListener('fetch', event => {
                 }
                 const bundle = (await offlineStore.get('workspace', 'templates'))?.data;
                 if (bundle) {
+                    const orderRoute = offlineDashboardPolicy.salesOrderRoute(url.href, APP_BASE.href);
+                    if (orderRoute) {
+                        const allowed = orderRoute.kind === 'list' ? bundle.salesOrders?.permissions?.view || bundle.salesOrders?.permissions?.create : bundle.salesOrders?.permissions?.[orderRoute.kind === 'create' ? 'create' : orderRoute.kind === 'edit' ? 'update' : 'view'];
+                        if (!allowed) return new Response('This Sales Order screen is not available with your current permissions.', { status: 403 });
+                        let html;
+                        if (orderRoute.id) {
+                            const record = (await offlineSalesOrdersData.state()).get(orderRoute.id);
+                            if (!record) throw new Error('This sales order is not downloaded.');
+                            if (Array.isArray(bundle.salesOrders.allowedLocations) && !bundle.salesOrders.allowedLocations.map(Number).includes(Number(record.location_id))) return new Response('This order location is not available.', { status: 403 });
+                            html = offlineSalesOrdersData.edit(record, APP_BASE.href);
+                        } else html = bundle.pages[orderRoute.kind === 'create' ? 'sells/create?sale_type=sales_order' : 'sales-order'];
+                        if (!html) throw new Error('Prepare Sales Orders online first.');
+                        return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Offline-Sales-Order': 'template' } });
+                    }
                     const pos = offlineDashboardPolicy.posRoute(url.href, APP_BASE.href);
                     if (pos) {
                         const allowed = pos.kind === 'return' ? bundle.pos?.actions?.return : bundle.pos?.permissions?.[pos.id ? 'update' : pos.kind === 'create' ? 'create' : 'view'];

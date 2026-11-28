@@ -1,4 +1,4 @@
-<table class="table @if(!empty($for_ledger)) table-slim mb-0 bg-light-gray @else bg-gray @endif" @if(!empty($for_pdf)) style="width: 100%;" @endif>
+<table data-offline-so-lines class="table @if(!empty($for_ledger)) table-slim mb-0 bg-light-gray @else bg-gray @endif" @if(!empty($for_pdf)) style="width: 100%;" @endif>
         <tr @if(empty($for_ledger)) class="bg-green" @endif>
         <th>#</th>
         <th>{{ __('sale.product') }}</th>
@@ -22,7 +22,7 @@
     </tr>
     @foreach($sell->sell_lines as $sell_line)
         <tr>
-            <td>{{ $loop->iteration }}</td>
+            <td><span data-offline-so-line="index">{{ $loop->iteration }}</span></td>
             <td>
                 {{ $sell_line->product->name }}
                 @if( $sell_line->product->type == 'variable')
@@ -38,7 +38,7 @@
                 @endif
 
                 @if(!empty($sell_line->sell_line_note))
-                <br> {{$sell_line->sell_line_note}}
+                <br> <span data-offline-so-line="sell_line_note">{{$sell_line->sell_line_note}}</span>
                 @endif
                 @if($is_warranty_enabled && !empty($sell_line->warranties->first()) )
                     <br><small>{{$sell_line->warranties->first()->display_name ?? ''}} - {{ @format_date($sell_line->warranties->first()->getEndDate($sell->transaction_date))}}</small>
@@ -59,13 +59,13 @@
                 </td>
             @endif
             @if($sell->type == 'sales_order')
-                <td><span class="display_currency" data-currency_symbol="false" data-is_quantity="true">{{ $sell_line->quantity - $sell_line->so_quantity_invoiced }}</span> @if(!empty($sell_line->sub_unit)) {{$sell_line->sub_unit->short_name}} @else {{$sell_line->product->unit->short_name}} @endif</td>
+                <td><span class="display_currency" data-currency_symbol="false" data-is_quantity="true"><span data-offline-so-line="remaining">{{ $sell_line->quantity - $sell_line->so_quantity_invoiced }}</span></span> @if(!empty($sell_line->sub_unit)) {{$sell_line->sub_unit->short_name}} @else {{$sell_line->product->unit->short_name}} @endif</td>
             @endif
             <td>
                 @if(!empty($for_ledger))
                     {{@format_quantity($sell_line->quantity)}}
                 @else
-                    <span class="display_currency" data-currency_symbol="false" data-is_quantity="true">{{ $sell_line->quantity }}</span> 
+                    <span class="display_currency" data-currency_symbol="false" data-is_quantity="true"><span data-offline-so-line="quantity">{{ $sell_line->quantity }}</span></span>
                 @endif
                     @if(!empty($sell_line->sub_unit)) {{$sell_line->sub_unit->short_name}} @else {{$sell_line->product->unit->short_name}} @endif
 
@@ -74,7 +74,7 @@
                     @if(!empty($for_ledger))
                         {{@format_quantity($sell_line->secondary_unit_quantity)}}
                     @else
-                        <span class="display_currency" data-is_quantity="true" data-currency_symbol="false">{{ $sell_line->secondary_unit_quantity }}</span> 
+                        <span class="display_currency" data-is_quantity="true" data-currency_symbol="false"><span data-offline-so-line="secondary_unit_quantity">{{ $sell_line->secondary_unit_quantity }}</span></span>
                     @endif
                     {{$sell_line->product->second_unit->short_name}}
                 @endif
@@ -88,22 +88,22 @@
                 @if(!empty($for_ledger))
                     @format_currency($sell_line->unit_price_before_discount)
                 @else
-                    <span class="display_currency" data-currency_symbol="true">{{ $sell_line->unit_price_before_discount }}</span>
+                    <span class="display_currency" data-currency_symbol="true"><span data-offline-so-line="unit_price_before_discount">{{ $sell_line->unit_price_before_discount }}</span></span>
                 @endif
             </td>
             <td>
                 @if(!empty($for_ledger))
                     @format_currency($sell_line->get_discount_amount())
                 @else
-                    <span class="display_currency" data-currency_symbol="true">{{ $sell_line->get_discount_amount() }}</span>
+                    <span class="display_currency" data-currency_symbol="true"><span data-offline-so-line="discount">{{ $sell_line->get_discount_amount() }}</span></span>
                 @endif
-                @if($sell_line->line_discount_type == 'percentage') ({{$sell_line->line_discount_amount}}%) @endif
+                @if($sell_line->line_discount_type == 'percentage') (<span data-offline-so-line="line_discount_amount">{{$sell_line->line_discount_amount}}</span>%) @endif
             </td>
             <td>
                 @if(!empty($for_ledger))
                     @format_currency($sell_line->item_tax)
                 @else
-                    <span class="display_currency" data-currency_symbol="true">{{ $sell_line->item_tax }}</span> 
+                    <span class="display_currency" data-currency_symbol="true"><span data-offline-so-line="item_tax">{{ $sell_line->item_tax }}</span></span>
                 @endif
                 @if(!empty($taxes[$sell_line->tax_id]))
                 ( {{ $taxes[$sell_line->tax_id]}} )
@@ -113,14 +113,14 @@
                 @if(!empty($for_ledger))
                     @format_currency($sell_line->unit_price_inc_tax)
                 @else
-                    <span class="display_currency" data-currency_symbol="true">{{ $sell_line->unit_price_inc_tax }}</span>
+                    <span class="display_currency" data-currency_symbol="true"><span data-offline-so-line="unit_price_inc_tax">{{ $sell_line->unit_price_inc_tax }}</span></span>
                 @endif
             </td>
             <td>
                 @if(!empty($for_ledger))
                     @format_currency($sell_line->quantity * $sell_line->unit_price_inc_tax)
                 @else
-                    <span class="display_currency" data-currency_symbol="true">{{ $sell_line->quantity * $sell_line->unit_price_inc_tax }}</span>
+                    <span class="display_currency" data-currency_symbol="true"><span data-offline-so-line="subtotal">{{ $sell_line->quantity * $sell_line->unit_price_inc_tax }}</span></span>
                 @endif
             </td>
         </tr>
@@ -155,7 +155,7 @@
                     @if(!empty($for_ledger))
                         @format_currency($modifier->item_tax)
                     @else
-                        <span class="display_currency" data-currency_symbol="true">{{ $modifier->item_tax }}</span> 
+                        <span class="display_currency" data-currency_symbol="true">{{ $modifier->item_tax }}</span>
                     @endif
                     @if(!empty($taxes[$modifier->tax_id]))
                     ( {{ $taxes[$modifier->tax_id]}} )
