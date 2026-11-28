@@ -1,0 +1,254 @@
+# Offline Work — Scope aur Current Status
+
+Last reviewed: 28 November 2026
+Project: `supremehotelsng`
+
+## Maqsad
+
+Internet disconnect hone par supported modules mein kaam jari rakhna, changes browser mein save karna aur connection wapas aane par server ke saath synchronize karna.
+
+Yeh document current working tree ke code ki bunyaad par banaya gaya hai. POS offline expansion ke automated checks neeche record hain. Actual browser acceptance checklist abhi pending hai.
+
+## Current Implementation ka Scope
+
+| Module | Code mein maujood offline scope |
+| --- | --- |
+| Workspace | Permission ke mutabiq form templates aur records ki local preparation, offline navigation aur rendering |
+| Dashboard | Saved dashboard data, filters aur supported module routes ki handling |
+| Products | Local product data aur create/update/delete synchronization; har product type aur field ki coverage acceptance testing mein confirm karni hai |
+| Customers / Suppliers | Local directory, create/update/delete queue aur server sync |
+| Customer Groups | Create/update/delete queue aur sync |
+| POS | Product/customer search, category/brand filters, cart, cash/credit/multiple payments, draft/quotation/suspend, create/update/delete queue aur register/version checks |
+| POS supporting controls | Staff referral lookup, prepared service forms, saved rewards display, quick customer/product dependencies, incoming stock, expense queue aur deferred register closing |
+| POS list actions | Native View/Payments/Invoice URL snapshots; Delete, Shipping, Sell Return, invoice activation aur email/SMS notification ki offline queue |
+| Inventory Requests | Create/update/delete, approve aur accept operations ki sync handling |
+| Users | Offline forms/data aur dedicated user synchronization |
+| Variation Templates | Dedicated local adapter aur synchronization |
+| Selling Price Groups | Dedicated local adapter aur synchronization |
+| Units | Dedicated local adapter aur synchronization |
+| Categories | Product categories ke liye offline route handling aur dedicated synchronization |
+| Brands | Dedicated local adapter aur synchronization |
+| Warranties | Dedicated local adapter aur synchronization |
+
+Operations user permissions, business rules aur prepared local data ke mutabiq available hoti hain. Yeh list poori application ke har page ki offline support ka daawa nahi karti.
+
+## Offline Flow
+
+1. User online login karta hai aur server session verify hota hai.
+2. Workspace templates, reference data aur supported records browser mein prepare hote hain.
+3. Connection band hone par prepared local data aur forms use hote hain.
+4. Supported changes local queue mein unique operation ID ke saath save hote hain.
+5. Connection aur valid server session milne par registered module adapters queue synchronize karte hain.
+6. Server ki matching acceptance milne par queue entry remove hoti hai. Failure ya conflict ki entry device par rehti hai.
+
+## Storage aur Sync ke Rules
+
+- Browser data native IndexedDB mein store hota hai; main stores `meta`, `records` aur `queue` hain.
+- Local records business, user aur location scope ke saath rakhe jate hain.
+- Offline access ki configured muddat `8 hours` hai: `config/offline.php`.
+- Expired ya locked local session ko dobara online verification chahiye.
+- Local identity metadata mein session cookies, credentials aur CSRF token persist nahi kiye jate.
+- Sync mein browser Web Locks use hote hain, taake multiple tabs ek saath wahi queue replay na karein.
+- Server par `offline_operations` table operation ID, payload fingerprint aur result rakhti hai, taake retry se duplicate operation na bane.
+- Existing records ki relevant operations version checks karti hain; server par record badal chuka ho to conflict aa sakta hai.
+- Server sync ke waqt current identity, permissions aur business rules dobara check karta hai.
+- Arbitrary legacy POST requests offline replay nahi hote; module ka registered adapter hona zaroori hai.
+
+## ContactController mein Related Kaam
+
+`app/Http/Controllers/ContactController.php` mein:
+
+- Customer/supplier directory ke liye `offlineMarkup()` forms, actions aur permissions prepare karta hai.
+- `offlineBatchSnapshots()` workspace preparation ke waqt contact snapshots deta hai.
+- Customer aur supplier table responses mein `offline_meta` add hota hai.
+- Contact aur customer group writes ka dedicated endpoint `/offline/parties/sync` hai.
+- Related files: `public/js/offline-directory.js`, `app/Services/OfflineParties.php` aur `resources/views/contact/partials/offline_actions.blade.php`.
+
+## Important Files
+
+| Hissa | Files / folders |
+| --- | --- |
+| Browser storage | `public/js/offline-store.js` |
+| Queue aur retry | `public/js/sync-manager.js` |
+| Connection handling | `public/js/offline-handler.js` |
+| Workspace | `public/js/offline-workspace.js`, `public/js/offline-workspace-render.js`, `app/Services/OfflineWorkspace.php` |
+| Module adapters | `public/js/offline-*.js` |
+| Server endpoints | `app/Http/Controllers/Offline*Controller.php`, `routes/web.php` |
+| Server business logic | `app/Services/Offline*.php` |
+| Operation tracking | `app/OfflineOperation.php`, `database/migrations/2026_11_12_000001_create_offline_operations_table.php` |
+| Service worker | `public/serviceworker.js`; `public/service-worker.js` compatibility entry point hai |
+| Offline UI | `public/offline.html`, `public/css/offline.css`, `resources/views/layouts/partials/offline.blade.php` |
+| Configuration | `config/offline.php` |
+
+## Known Limits aur Conditions
+
+- Pehli dafa preparation aur server verification ke liye connection chahiye. Jo data prepare nahi hua, uski offline availability assume nahi karni.
+- Offline save server confirmation nahi hota; pending queue ka sync complete hona zaroori hai.
+- Browser storage clear karne se local data aur unsynced queue delete ho sakti hai.
+- Safe queue synchronization ke liye browser mein Web Locks support chahiye.
+- Product images offline upload nahi hotin aur sync ke liye store nahi hotin. Product sync hone ke baad Edit Product se images dobara select karni hoti hain.
+- POS sync original open register, sale version, allowed edit period aur returns jaise server checks se ruk sakti hai.
+- Conflict entries automatic sync mein skip hoti hain; unka result review aur resolution zaroori hai.
+- Local stock, totals aur records last prepared snapshot par depend karte hain; latest server values reconnect ke baad confirm hoti hain.
+
+## Tests aur Verification
+
+Repository mein backend tests `tests/Feature/Offline*Test.php` aur JavaScript tests `tests/offline/*.cjs` mein maujood hain.
+
+Suggested commands, project dependencies aur test environment ready hone par:
+
+```powershell
+php artisan test --filter=Offline
+node --test tests/offline/*.cjs
+```
+
+Automated results aur migration status neeche POS update section mein record hain. Browser mein actual clicks, printing aur network disconnect ka acceptance check alag se karna hai.
+
+## POS Create Offline Update — 28 November 2026
+
+### Is Update Mein Fix / Add Kiya Gaya
+
+- jQuery GET parameters URL se bhi read hote hain. Product search, customer search, product-row lookup, category/subcategory, brand, location aur pagination offline adapters mein sahi parameters use karte hain.
+- POS action bar mein duplicate `final_total` input remove hua hai; checkout ab ek total submit karta hai.
+- Existing cash, credit, Other Pay, draft/quotation, suspended order aur cancel/cart controls existing POS calculation flow use karte hain. Sale local queue mein save hoti hai aur server confirmation par invoice/stock/payments final hote hain.
+- Prepared staff referral codes, service forms aur customer reward balances offline read hote hain. Formatted zero reward amounts normal checkout ko block nahi karte.
+- Weighing-scale barcode lookup downloaded SKU aur saved scale settings use karta hai.
+- Quick customer local queue mein banta hai; us customer ki sale sync se pehle server customer ID resolve hoti hai.
+- Quick single product native POS row template ke saath cart mein add ho sakta hai; sale sync se pehle product/variation IDs resolve hoti hain. Stock-tracked new product ka initial available stock zero hai, is liye stock rules phir bhi apply hote hain.
+- POS inventory request form aur incoming stock acceptance existing inventory adapter use karte hain. Accepted stock ka server update synchronization par hota hai.
+- Add Expense prepared original modal use karta hai. Expense amount, location aur payments validate hote hain aur unique operation ID ke saath synchronize hote hain.
+- Register details last downloaded snapshot ke taur par dikhte hain. Register closing local queue mein save hoti hai aur us register ki pending sales/expenses confirm hone tak server close request wait karti hai. Closing queue hone ke baad nayi offline sales/expenses block hoti hain.
+- Offline preparation chaar batches ke baad short pause leti hai aur isi online visit mein remaining records automatically download karti rehti hai. Network failure par retry loop nahi chalti.
+- Product suggestion images ke assets preparation mein include hote hain. Shell/workspace version `31` aur asset cache version `3` hai, taake updated forms/scripts dobara prepare hon.
+
+### Supporting Sync Endpoints
+
+| Endpoint | Kaam |
+| --- | --- |
+| `POST /offline/pos/sync` | Sale create/update/delete |
+| `POST /offline/parties/sync` | Quick customer aur directory contact operations |
+| `POST /offline/catalogue/sync` | Quick product creation aur existing catalogue operations |
+| `POST /offline/inventory-requests/sync` | Inventory request aur acceptance |
+| `POST /offline/pos/expenses/sync` | POS expense creation |
+| `POST /offline/pos/register/close` | Original user's register ko idempotently close karna |
+| `POST /offline/pos/actions/sync` | Shipping, sell return, invoice token activation aur notification delivery |
+
+### Offline Use Ka Tareeqa
+
+1. Online login karein aur cash register open rakhein.
+2. POS ko online reload karein aur status mein **Offline pages and saved data ready** ka wait karein. Sirf **Offline screen ready** ka matlab tamam products/forms ready hona nahi hai.
+3. Internet disconnect karke products add karein, customer/payment select karein aur sale save karein.
+4. Saved sale pending synchronization hoti hai. Recent transactions ya suspended orders se available saved entries dekhi ja sakti hain.
+5. Reconnect par isi user/business se sync complete hone dein. Validation/conflict ki entry device par rehti hai; error review karein.
+
+### Abhi Online Wale Workflows
+
+- Sales-order conversion, recurring sales aur service-staff replacement ko naya offline adapter is update mein nahi diya gaya. POS list ka Sell Return action ab offline queue use karta hai; refund payment entry is action ka hissa nahi hai.
+- Combo/modifier orders, advance-balance payments aur reward redemption existing offline validation mein online-only hain.
+- Card credentials, sale attachments, image uploads aur final invoice/receipt generation online confirmation par depend karte hain. Other Pay mein supported payment method/reference save ho sakta hai; offline card authorization nahi hoti.
+- Quick product opening-stock setup aur variable/combo product creation existing product limitations ke mutabiq online hain.
+
+### Verification Record
+
+- JavaScript suite: `tests/offline/*.cjs`.
+- Backend suite: `php artisan test --filter=Offline`, isolated test database ke saath.
+- JavaScript result: **166 passed, 0 failed**.
+- Backend result: **126 passed**.
+- `offline_operations` migration application database mein **Ran**, batch **23** report hui; koi nayi migration apply nahi ki gayi.
+- Actual authenticated browser session, printer aur physical network disconnect is session mein verify nahi hue.
+
+### Customer Not Downloaded Fix
+
+POS page par Walk-In Customer selected hone ke bawajood uska `pos-customers` batch abhi download na hua ho to offline checkout fail ho raha tha.
+
+- Walk-In ka limited customer snapshot ab server-rendered POS config mein diya jata hai aur page preparation par local store mein seed hota hai.
+- Purane prepared POS page ke exact default customer ID/name se bhi recovery hoti hai; arbitrary customer ID ko Walk-In mein replace nahi kiya jata.
+- Same account ki downloaded customer directory se missing POS customer recover ho sakta hai. Inactive, supplier-only aur doosre business ke fallback records reject hote hain.
+- Online POS customer search ke verified owner headers wale responses local store mein save hote hain, taake selected customer offline checkout mein available rahe.
+- Waqai missing customer par error ab reconnect/select ka actionable message deta hai aur current cart clear nahi karta.
+- Customer fallback aur online lookup caching ke regression tests `tests/offline/pos.cjs` mein hain; default snapshot field whitelist backend POS tests mein verify hoti hai.
+
+### Selected Product / Location Fix
+
+Online-added cart ki row pehle `product_rows` cache mein hoti thi, jabke checkout `pos-products` lookup karta tha. Workspace batch adhura hone par valid cart product bhi missing report hota tha.
+
+- Online product-row response aur native cart row mein business, product, variation, location aur actual stock ka limited snapshot add hua hai.
+- Verified online response `pos-products` mein save hota hai. Agar response capture se pehle connection band ho, checkout exact matching cart metadata ya scoped `product_rows` response se record recover kar sakta hai.
+- Doosri location/business ke record se recovery nahi hoti. Prepared price templates aur newer synchronized stock overwrite nahi hote.
+- Purani row mein metadata bhi missing ho to product ko online dobara add karna ya full preparation complete karna zaroori hai. Validation error cart clear nahi karti.
+- Latest focused POS checks: **26 JavaScript tests aur 15 backend tests passed**.
+
+### Offline Sale Kahan Save Hoti Hai?
+
+1. Successful offline checkout browser IndexedDB database `innfusion-offline:<application-path>` ke `queue` object store mein `pos.create` operation save karta hai. Yeh device/browser, business aur user ke scope mein hota hai.
+2. Pending sale recent transactions/local POS state mein nazar aa sakti hai. Validation error aane par us attempt ka sale operation enqueue nahi hota.
+3. Connection aur valid login milne par sync `/offline/pos/sync` ko request bhejta hai.
+4. Existing sale engine `transactions` mein sale, `transaction_sell_lines` mein items aur applicable `transaction_payments`/register records create karta hai. `offline_operations` ledger duplicate retry ko track karta hai.
+5. Matching server confirmation ke baad local queue entry remove hoti hai. Failure/conflict par entry device par rehti hai; sirf internet on hone se acceptance ki guarantee nahi hoti.
+
+### Reconnect Par Payment Method Error Ka Fix
+
+Local database read se confirm hua ke main hotel location mein payment account mappings hain lekin `is_enabled` flags missing hain. POS create ki general payment list cash offer karti thi, jabke sync ka location-specific helper missing flags ko disabled samajhta tha. Is se successful local sale reconnect par `Select an available payment method.` ke saath reject hoti thi.
+
+- Shared payment helper ab legacy mappings without enable flags ko standard methods deta hai. Explicit enable/disable flags hon to unki restriction barqarar rehti hai, including all methods explicitly disabled.
+- POS config mein location-wise allowed methods download hote hain. Nayi offline sale disallowed method ko enqueue se pehle reject karti hai.
+- Purani `pos.create` / `pos.update` entry agar isi exact payment validation error par reject hui ho, aur uske saved methods current settings mein allowed hon, to reconnect par identical operation ID/payload ke saath ek baar recovery retry hoti hai.
+- Stock errors, permission errors, genuinely disabled methods aur unknown server outcomes ko is recovery se replay nahi kiya jata.
+- Queue error notification ka marker IndexedDB mein persist hota hai, taake unchanged error har refresh par dobara toast na kare. Rejected entry delete nahi hoti.
+- Focused POS checks: **30 JavaScript aur 16 backend tests passed**; full-suite counts verification record mein hain.
+
+### POS Edit Offline — `/pos/{id}/edit`
+
+Sale `1552` ke route ke liye edit flow update hua hai; implementation tamam supported existing POS sale IDs par apply hoti hai.
+
+- Edit page apni sale ID/version, actual selected customer aur existing product/location snapshots local store mein seed karti hai. Customer ko Walk-In se replace nahi kiya jata.
+- Existing sale ki location change nahi ho sakti. Save `pos.update` operation banta hai; original target ID aur version preserve hote hain.
+- Original confirmed sold quantity stock check mein account hoti hai. Doosri pending edits sirf additional quantity reserve karti hain; draft ko final karte waqt unsold draft quantity ko available stock mein add nahi kiya jata.
+- Unsent repeated edits ek hi operation update karti hain. Server outcome unknown ho to edit overwrite nahi hoti; confirmed validation error ko correct kiya ja sakta hai.
+- Original edit-page HTML ke tamam scripts parse hone ke baad safe snapshot capture hota hai, taake offline refresh ke liye create page ka layout use na ho.
+- Numeric edit route par pending local update ho to refresh local edited form preserve karta hai, online server form se unsynced edits replace nahi karta.
+- Quantity, discount, tax aur nested payment fields reload par restore hote hain. Changed customer ka default-selection field bhi restore hota hai.
+- Successful sync ke returned sell-line/payment/change-return IDs local form mein rebase hote hain, taake agla edit confirmed IDs use kare.
+- Existing server version badal chuki ho, sale par return ho, edit window expire ho ya original cash register close ho to backend checks apply rehte hain.
+- Offline edit save ke baad existing POS redirect behavior rehta hai. Reconnect par wahi database sale update hoti hai; official invoice/stock/payments server confirmation par final hote hain.
+- Focused checks: **34 JavaScript POS tests aur 17 backend POS tests passed**. Tests mein original invoice ID, repeated-update retry, stock increase/decrease, customer restore aur payment ID mapping cover hain. Actual authenticated browser par sale `1552` ko modify nahi kiya gaya.
+
+### POS List Actions Offline — UI Unchanged
+
+Existing dropdown, buttons, modals aur forms ka native markup use hota hai. Is update mein koi naya visible control, field, layout ya CSS add nahi hui; adapters existing requests intercept karte hain.
+
+| Existing action | Offline behavior |
+| --- | --- |
+| View | Downloaded native sale-detail modal khulta hai. Local changes pending hon to existing toast batata hai ke yeh last server snapshot hai. |
+| Delete | Existing `pos.delete` queue use hoti hai. Dependent shipping/invoice/notification action pehle confirm hota hai; pending return wali sale delete nahi hoti. |
+| Edit Shipping | Original modal khulta hai; entered values local operation mein save aur reopen par restore hoti hain. Server par shipping fields aur activity log update hote hain. |
+| View Payments | Downloaded original payment list aur available single-payment details khulti hain. Card credentials prepared views mein redact hote hain; database values change nahi hotin. |
+| Sell Return | Prepared native return page offline open hota hai. Original line IDs, sold quantity, unit multiplier, original price, discount, stock aur sale/return versions recheck hote hain. Return aur stock adjustment server sync par apply hote hain. |
+| Invoice URL | Existing link original modal mein available hota hai. Token missing ho to click ek stable local token queue karta hai; link server sync ke baad active hota hai. Previously prepared invoice page bhi authorized local snapshot se open ho sakta hai. |
+| New Sale Notification | Original form mein email/SMS queue hote hain aur reconnect par delivery attempt hoti hai. Durable server claim automatic duplicate delivery ko rokta hai; uncertain/partial delivery online review ke liye rukti hai. WhatsApp ko connected browser se send karna hota hai. |
+
+- Action forms aur invoice/return pages POS records ke saath prepare hote hain. Pehle online POS list reload karke complete preparation ka wait karein.
+- Sale ownership, business/location access aur current action permission server par dobara check hoti hai. Own-return aur own/commission shipping permissions ka scope enforce hota hai.
+- Actions existing `offline_operations` ledger use karte hain; nayi migration ki zaroorat nahi. Matching operation ID, target sale aur version ke baghair local action remove nahi hota.
+- Actions ek hi sale ke pehle queued update par depend kar sakte hain. Confirmation ke baad agla action confirmed version use karta hai.
+- Shipping/return pending forms refresh par preserve hote hain. Failed action ka data browser queue mein rehta hai; repeated unchanged error toast ka marker persist hota hai.
+- Offline workspace page bhi POS/action adapters load karta hai, taake reconnect par wahan se queued operations synchronize ho sakein.
+- New logic files: `app/Services/OfflinePosActions.php`, `app/Http/Controllers/OfflinePosActionsController.php`, `public/js/offline-pos-actions.js`.
+- Dedicated adapter checks: **9 JavaScript tests passed**. Backend POS suite mein native snapshots, shipping idempotency, invoice token activation, return validation, permission isolation, payment redaction aur notification delivery claims cover hain.
+- Actual user ke invoices, refunds ya notifications testing ke liye execute/send nahi kiye gaye; backend tests isolated database aur mocked delivery use karte hain. Authenticated browser disconnect/printing validation abhi pending hai.
+
+### Browser Acceptance Checklist
+
+- [ ] Online login ke baad workspace aur required data preparation complete ho.
+- [ ] Network disconnect karke prepared modules open aur refresh ho sakein.
+- [ ] Supported create/update/delete aur inventory workflow actions local queue mein save hon.
+- [ ] Reload ke baad unsynced changes device par available hon.
+- [ ] Reconnect par changes server par ek hi martaba apply hon.
+- [ ] Validation error aur server conflict mein local entry available rahe aur resolution flow verify ho.
+- [ ] Logout, account switch aur offline expiry mein access checks verify hon.
+- [ ] Multiple tabs se duplicate sync na ho.
+- [ ] POS register change/closure aur product image limitation ka flow verify ho.
+
+## Handover Status
+
+Current working tree mein offline-related existing files ki modifications aur naye untracked files dono maujood hain. POS create aur supporting flows ki implementation aur automated verification maujood hain. Browser checklist aur upar diye gaye online-only workflows ko release review mein madde nazar rakhna hai.

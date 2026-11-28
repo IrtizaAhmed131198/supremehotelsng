@@ -57,12 +57,20 @@ class SellingPriceGroupController extends Controller
                         <button data-href="{{action(\'App\Http\Controllers\SellingPriceGroupController@activateDeactivate\', [$id])}}" class="tw-dw-btn tw-dw-btn-outline tw-dw-btn-xs  @if($is_active) tw-dw-btn-error @else tw-dw-btn-success @endif activate_deactivate_spg"><i class="fas fa-power-off"></i> @if($is_active) @lang("messages.deactivate") @else @lang("messages.activate") @endif</button>'
                 )
                 ->removeColumn('is_active')
+                ->addColumn('offline_meta', fn ($row) => base64_encode(json_encode(
+                    \App\Services\OfflinePriceGroups::record(SellingPriceGroup::findOrFail($row->id)), JSON_THROW_ON_ERROR)))
                 ->removeColumn('id')
                 ->rawColumns([2])
                 ->make(false);
         }
 
-        return view('selling_price_group.index');
+        $spg = new SellingPriceGroup(['name' => '', 'description' => '']); $spg->id = 0;
+        $offline_markup = ['create' => view('selling_price_group.create')->render(), 'edit' => view('selling_price_group.edit', compact('spg'))->render(),
+            'actions' => [view('selling_price_group.partials.actions', ['id' => 'OFFLINE_ID', 'is_active' => false])->render(),
+                view('selling_price_group.partials.actions', ['id' => 'OFFLINE_ID', 'is_active' => true])->render()],
+            'permissions' => ['create' => auth()->user()->can('product.create'), 'update' => auth()->user()->can('product.update')]];
+        foreach (['create', 'edit'] as $key) $offline_markup[$key] = preg_replace('/(<input\b[^>]*name="_token"[^>]*value=")[^"]*(")/i', '$1$2', $offline_markup[$key]);
+        return view('selling_price_group.index', compact('offline_markup'));
     }
 
     /**

@@ -12,6 +12,7 @@
 <!-- Main content -->
 <section class="content">
 {!! Form::open(['url' => action([\App\Http\Controllers\ManageUserController::class, 'store']), 'method' => 'post', 'id' => 'user_add_form' ]) !!}
+<input type="hidden" id="offline_user_public_key" value="{{ app(\App\Services\OfflineUserCipher::class)->publicKey() }}">
   <div class="row">
     <div class="col-md-12">
   @component('components.widget')

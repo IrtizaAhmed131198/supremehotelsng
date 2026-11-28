@@ -1681,7 +1681,7 @@ function pos_product_row(variation_id = null, purchase_line_id = null, weighing_
 
         // --- Client-side cache for get_product_row ---
         // Initialize global cache if not present. TTL in ms (default 5 minutes).
-        window.posApiCache = window.posApiCache || { map: new Map(), ttl: 300000, storageKey: 'posApiCache_v1' };
+        window.posApiCache = window.posApiCache || { map: new Map(), ttl: 300000, storageKey: 'posApiCache_v2_' + JSON.stringify([window.OfflineConfig?.baseUrl, window.OfflineConfig?.businessId, window.OfflineConfig?.userId]) };
 
         // Try to hydrate cache from localStorage if available
         (function hydrateCache() {
@@ -1785,6 +1785,17 @@ function pos_product_row(variation_id = null, purchase_line_id = null, weighing_
                     .focus()
                     .select();
             }
+        }
+
+        if (window.offlinePos?.isLocal()) {
+            offlinePos.productRow(requestUrl, requestData).then(handleProductRowResult).catch(function(error) {
+                toastr.error(error.message); $('input#search_product').focus().select();
+            });
+            return;
+        }
+        if (!navigator.onLine && (!window.offlineApp?.authorized || offlineApp.expiresAt <= Date.now())) {
+            toastr.error('Offline access is locked. Connect and sign in again.');
+            return;
         }
 
         // Check cache first (in-memory/localStorage)
@@ -1949,79 +1960,14 @@ function pos_product_row(variation_id = null, purchase_line_id = null, weighing_
     }
 }
 
-// --- IndexedDB helpers for offline storage of product rows ---
-function idbOpen() {
-    return new Promise(function(resolve, reject) {
-        try {
-            var req = indexedDB.open('pos-db', 1);
-            req.onupgradeneeded = function(e) {
-                var db = e.target.result;
-                if (!db.objectStoreNames.contains('product_rows')) {
-                    db.createObjectStore('product_rows', { keyPath: 'key' });
-                }
-            };
-            req.onsuccess = function(e) {
-                resolve(e.target.result);
-            };
-            req.onerror = function(e) {
-                reject(e);
-            };
-        } catch (err) {
-            reject(err);
-        }
-    });
-}
-
+// Product rows share the scoped offline database; no separate pos-db version.
 function idbPut(key, data) {
-    return idbOpen().then(function(db) {
-        return new Promise(function(resolve, reject) {
-            try {
-                var tx = db.transaction('product_rows', 'readwrite');
-                var store = tx.objectStore('product_rows');
-                store.put({ key: key, ts: Date.now(), data: data });
-                tx.oncomplete = function() {
-                    db.close();
-                    resolve(true);
-                };
-                tx.onerror = function(e) {
-                    db.close();
-                    reject(e);
-                };
-            } catch (err) {
-                db.close();
-                reject(err);
-            }
-        });
-    }).catch(function() {
-        return Promise.reject();
-    });
+    return offlineStore.put('product_rows', key, data);
 }
 
 function idbGet(key) {
-    return idbOpen().then(function(db) {
-        return new Promise(function(resolve, reject) {
-            try {
-                var tx = db.transaction('product_rows', 'readonly');
-                var store = tx.objectStore('product_rows');
-                var req = store.get(key);
-                req.onsuccess = function(e) {
-                    db.close();
-                    resolve(e.target.result);
-                };
-                req.onerror = function(e) {
-                    db.close();
-                    reject(e);
-                };
-            } catch (err) {
-                db.close();
-                reject(err);
-            }
-        });
-    }).catch(function() {
-        return Promise.reject();
-    });
+    return offlineStore.get('product_rows', key);
 }
-
 //Update values for each row
 function pos_each_row(row_obj) {
     var unit_price = __read_number(row_obj.find('input.pos_unit_price'));
@@ -2867,7 +2813,7 @@ $(document).on('shown.bs.tab', 'a[href="#tab_draft"]', function () {
 });
 
 function disable_pos_form_actions(){
-    if (!window.navigator.onLine) {
+    if (!window.navigator.onLine && !window.offlinePos) {
         return false;
     }
 

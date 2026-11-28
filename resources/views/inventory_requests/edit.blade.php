@@ -2,13 +2,15 @@
 @section('title', __('Review Inventory Request'))
 
 @section('content')
+@include('inventory_requests.partials.offline')
 
 <section class="content-header">
     <h1>@lang('Review Inventory Request') <small>{{$inventoryRequest->request_number}}</small></h1>
 </section>
 
 <section class="content">
-    {!! Form::open(['url' => action('App\Http\Controllers\InventoryRequestController@approve', [$inventoryRequest->id]), 'method' => 'post']) !!}
+    {!! Form::open(['url' => action('App\Http\Controllers\InventoryRequestController@approve', [$inventoryRequest->id]), 'method' => 'post', 'id' => 'inventory_request_review_form']) !!}
+    <input type="hidden" id="offline_inventory_version" value="{{ $inventoryRequest->exists ? \App\Services\OfflineInventoryRequests::record($inventoryRequest)['version'] : '' }}">
     
     <div class="box box-primary">
         <div class="box-header with-border">
@@ -30,6 +32,7 @@
                         </tr>
                     </thead>
                     <tbody>
+                        <!-- offline-inventory-lines:start -->
                         @foreach($inventoryRequest->lines as $line)
                             @php
                                 // Get available qty in source location
@@ -48,6 +51,7 @@
                                 </td>
                             </tr>
                         @endforeach
+                        <!-- offline-inventory-lines:end -->
                     </tbody>
                 </table>
             </div>

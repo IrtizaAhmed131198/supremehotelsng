@@ -2,6 +2,7 @@
 @section('title', __('Create Inventory Request'))
 
 @section('content')
+@include('inventory_requests.partials.offline')
 
 <section class="content-header">
     <h1>@lang('Create Inventory Request')</h1>
@@ -107,7 +108,9 @@
                 var variation_id = ui.item.variation_id;
                 var name = ui.item.text;
 
-                var rowCount = $('#request_lines_table tbody tr').length;
+                var rowCount = 1 + Math.max(-1, ...$('#request_lines_table input[name^="products["]').map(function() {
+                    var match = this.name.match(/^products\[(\d+)\]/); return match ? Number(match[1]) : -1;
+                }).get());
                 var row = `<tr>
                     <td>
                         ${name}

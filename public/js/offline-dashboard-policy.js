@@ -1,0 +1,91 @@
+(function (root) {
+    'use strict';
+    root.offlineDashboardPolicy = {
+        posRoute(value, base) {
+            const url = new URL(value, base), app = new URL(base); if (url.origin !== app.origin || !url.pathname.startsWith(app.pathname)) return null;
+            const path = url.pathname.slice(app.pathname.length).replace(/\/$/, '');
+            if (path === 'pos') return { kind: 'list' }; if (path === 'pos/create') return { kind: 'create' };
+            const returned = path.match(/^sell-return\/add\/(\d+)$/); if (returned) return { kind: 'return', id: returned[1] };
+            const match = path.match(/^pos\/((?:\d+|local-[a-f0-9-]+))(\/edit)?$/); return match ? { kind: match[2] ? 'edit' : 'record', id: match[1] } : null;
+        },
+        inventoryRoute(value, base) {
+            const url = new URL(value, base), app = new URL(base); if (url.origin !== app.origin || !url.pathname.startsWith(app.pathname)) return null;
+            const path = url.pathname.slice(app.pathname.length).replace(/\/$/, '');
+            if (path === 'inventory-requests') return { kind: 'list' }; if (path === 'inventory-requests/create') return { kind: 'create' };
+            const match = path.match(/^inventory-requests\/((?:\d+|local-[a-f0-9-]+))(\/edit)?$/); return match ? { kind: match[2] ? 'edit' : 'detail', id: match[1] } : null;
+        },
+        moduleRoute(value, base) {
+            return ['posRoute', 'inventoryRoute', 'productRoute', 'userRoute', 'directoryRoute', 'variationRoute', 'priceGroupRoute', 'unitRoute', 'categoryRoute', 'brandRoute', 'warrantyRoute'].some(name => Boolean(this[name](value, base)));
+        },
+        directoryRoute(value, base) {
+            const url = new URL(value, base), app = new URL(base);
+            if (url.origin !== app.origin) return false;
+            if (url.pathname.replace(/\/$/, '') === new URL('customer-group', base).pathname) return true;
+            return url.pathname.replace(/\/$/, '') === new URL('contacts', base).pathname && ['supplier', 'customer'].includes(url.searchParams.get('type'));
+        },
+        warrantyRoute(value, base) {
+            const url = new URL(value, base), app = new URL(base);
+            return url.origin === app.origin && url.pathname.replace(/\/$/, '') === new URL('warranties', base).pathname;
+        },
+        brandRoute(value, base) {
+            const url = new URL(value, base), app = new URL(base);
+            return url.origin === app.origin && url.pathname.replace(/\/$/, '') === new URL('brands', base).pathname;
+        },
+        categoryRoute(value, base) {
+            const url = new URL(value, base), app = new URL(base);
+            const type = url.searchParams.get('type') || url.searchParams.get('category_type') || 'product';
+            return url.origin === app.origin && url.pathname.replace(/\/$/, '') === new URL('taxonomies', base).pathname && type === 'product';
+        },
+        unitRoute(value, base) {
+            const url = new URL(value, base), app = new URL(base);
+            return url.origin === app.origin && url.pathname.replace(/\/$/, '') === new URL('units', base).pathname;
+        },
+        priceGroupRoute(value, base) {
+            const url = new URL(value, base), app = new URL(base);
+            return url.origin === app.origin && url.pathname.replace(/\/$/, '') === new URL('selling-price-group', base).pathname;
+        },
+        variationRoute(value, base) {
+            const url = new URL(value, base), app = new URL(base);
+            return url.origin === app.origin && url.pathname.replace(/\/$/, '') === new URL('variation-templates', base).pathname;
+        },
+        userRoute(value, base) {
+            const url = new URL(value, base), app = new URL(base);
+            if (url.origin !== app.origin || !url.pathname.startsWith(app.pathname)) return null;
+            const path = url.pathname.slice(app.pathname.length).replace(/\/$/, '');
+            if (path === 'users') return { kind: 'list' };
+            if (path === 'users/create') return { kind: 'create' };
+            const match = path.match(/^users\/(\d+)(\/edit)?$/);
+            return match ? { kind: match[2] ? 'edit' : 'detail', id: match[1] } : null;
+        },
+        productRoute(value, base) {
+            const url = new URL(value, base);
+            const app = new URL(base);
+            if (url.origin !== app.origin || !url.pathname.startsWith(app.pathname)) return null;
+            const path = url.pathname.slice(app.pathname.length).replace(/\/$/, '');
+            if (path === 'products') return { kind: 'list' };
+            if (path === 'products/create') return { kind: 'create' };
+            const edit = path.match(/^products\/(\d+)\/edit$/);
+            if (edit) return { kind: 'edit', id: edit[1] };
+            const match = path.match(/^products\/(?:view\/)?(\d+)$/);
+            return match ? { kind: 'detail', id: match[1] } : null;
+        },
+        isHome(value, base) {
+            const url = new URL(value, base);
+            const home = new URL('home', base);
+            return url.origin === home.origin && url.pathname.replace(/\/$/, '') === home.pathname;
+        },
+        isAsset(value, base) {
+            const url = new URL(value, base);
+            const app = new URL(base);
+            if (url.protocol !== 'http:' && url.protocol !== 'https:') return false;
+            if (url.origin !== app.origin) {
+                return (url.hostname === 'fonts.googleapis.com' && /^\/css/.test(url.pathname)) ||
+                    (['fonts.gstatic.com', 'cdnjs.cloudflare.com', 'cdn.jsdelivr.net'].includes(url.hostname) && /\.(css|woff2?|ttf|otf)$/i.test(url.pathname));
+            }
+            if (!url.pathname.startsWith(app.pathname)) return false;
+            const path = url.pathname.slice(app.pathname.length);
+            return /^(js|css|fonts|img|images|AdminLTE|plugins|modules|uploads\/(?:business_logos|img|category_icons))\//.test(path) &&
+                /\.(js|css|woff2?|ttf|eot|otf|png|jpe?g|gif|svg|webp|ico)$/i.test(path);
+        }
+    };
+})(globalThis);

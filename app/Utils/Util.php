@@ -168,14 +168,20 @@ class Util
         if (! empty($location)) {
             $location_account_settings = ! empty($location->default_payment_accounts) ? json_decode($location->default_payment_accounts, true) : [];
             $enabled_accounts = [];
+            $has_enable_flags = false;
             foreach ($location_account_settings as $key => $value) {
+                if (is_array($value) && array_key_exists('is_enabled', $value)) $has_enable_flags = true;
                 if (! empty($value['is_enabled'])) {
                     $enabled_accounts[] = $key;
                 }
             }
-            foreach ($payment_types as $key => $value) {
-                if (! in_array($key, $enabled_accounts)) {
-                    unset($payment_types[$key]);
+            // Legacy locations store account mappings without enable flags. POS create
+            // offers the standard methods there; do not interpret missing flags as disabled.
+            if ($has_enable_flags) {
+                foreach ($payment_types as $key => $value) {
+                    if (! in_array($key, $enabled_accounts)) {
+                        unset($payment_types[$key]);
+                    }
                 }
             }
         }

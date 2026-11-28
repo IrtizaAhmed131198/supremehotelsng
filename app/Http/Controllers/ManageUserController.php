@@ -49,6 +49,10 @@ class ManageUserController extends Controller
                             DB::raw("CONCAT(COALESCE(surname, ''), ' ', COALESCE(first_name, ''), ' ', COALESCE(last_name, '')) as full_name"), 'email', 'allow_login', 'referral_code', ]);
 
             return Datatables::of($users)
+                ->addColumn('offline_meta', function ($row) {
+                    $user = User::with(['roles', 'permissions', 'contactAccess'])->findOrFail($row->id);
+                    return ['id' => $user->id, 'version' => \App\Services\OfflineUsers::version($user)];
+                })
                 ->editColumn('username', '{{$username}} @if(empty($allow_login)) <span class="label bg-gray">@lang("lang_v1.login_not_allowed")</span>@endif')
                 ->editColumn('referral_code', function ($row) {
                     if (!empty($row->referral_code)) {
@@ -241,9 +245,11 @@ class ManageUserController extends Controller
         }
 
         $business_id = request()->session()->get('user.business_id');
-        $user = User::where('business_id', $business_id)
-                    ->with(['contactAccess'])
-                    ->findOrFail($id);
+        $offline_template = $id === 0 && request()->attributes->get('offline_template') === true;
+        if ($offline_template) {
+            $user = new User(['business_id' => $business_id, 'status' => 'active', 'allow_login' => 1]); $user->id = 0;
+            foreach (['roles', 'permissions', 'contactAccess'] as $relation) $user->setRelation($relation, collect());
+        } else $user = User::where('business_id', $business_id)->with(['contactAccess'])->findOrFail($id);
 
         $roles = $this->getRolesArray($business_id);
 
@@ -258,7 +264,7 @@ class ManageUserController extends Controller
         $locations = BusinessLocation::where('business_id', $business_id)
                                     ->get();
 
-        $permitted_locations = $user->permitted_locations();
+        $permitted_locations = $offline_template ? [] : $user->permitted_locations();
         $username_ext = $this->moduleUtil->getUsernameExtension();
 
         //Get user form part from modules
@@ -404,8 +410,10 @@ class ManageUserController extends Controller
             ];
 
             DB::commit();
+            if ($request->attributes->get('offline_user_sync')) return $user;
         } catch (\Exception $e) {
             DB::rollBack();
+            if ($request->attributes->get('offline_user_sync')) throw $e;
 
             \Log::emergency('File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());
 

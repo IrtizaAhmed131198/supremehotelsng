@@ -2,6 +2,7 @@
 @section('title', __( 'sale.list_pos'))
 
 @section('content')
+@include('sale_pos.partials.offline')
 
 <!-- Content Header (Page header) -->
 <section class="content-header no-print">

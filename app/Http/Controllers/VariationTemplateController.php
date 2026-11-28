@@ -43,13 +43,28 @@ class VariationTemplateController extends Controller
 
                     return implode(', ', $values_arr);
                 })
+                ->addColumn('offline_meta', fn ($row) => base64_encode(json_encode(
+                    \App\Services\OfflineVariations::record(VariationTemplate::with('values')->findOrFail($row->id)), JSON_THROW_ON_ERROR)))
                 ->removeColumn('id')
                 ->removeColumn('total_pv')
                 ->rawColumns([2])
                 ->make(false);
         }
 
-        return view('variation.index');
+        $offline_template = new VariationTemplate(['name' => '']);
+        $offline_template->id = 0;
+        $offline_template->setRelation('values', collect([new VariationValueTemplate(['name' => '']), new VariationValueTemplate(['name' => ''])]));
+        foreach ($offline_template->values as $index => $value) $value->id = $index + 1;
+        $offline_markup = [
+            'create' => view('variation.create')->render(),
+            'edit' => view('variation.edit', ['variation' => $offline_template])->render(),
+            'actions' => view('variation.partials.actions', ['id' => 'OFFLINE_ID', 'total_pv' => 0])->render(),
+            'permissions' => ['create' => auth()->user()->can('product.create'), 'update' => auth()->user()->can('product.update'), 'delete' => auth()->user()->can('product.delete')],
+        ];
+        foreach (['create', 'edit'] as $key) {
+            $offline_markup[$key] = preg_replace('/(<input\b[^>]*name="_token"[^>]*value=")[^"]*(")/i', '$1$2', $offline_markup[$key]);
+        }
+        return view('variation.index', compact('offline_markup'));
     }
 
     /**

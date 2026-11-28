@@ -1,0 +1,41 @@
+<link rel="stylesheet" href="{{ asset('css/offline.css') }}">
+@php
+    $offlineConfig = [
+        'userId' => auth()->id() ? (string) auth()->id() : null,
+        'businessId' => auth()->user() ? (string) auth()->user()->business_id : null,
+        'anonymous' => !auth()->check(),
+        'sessionUrl' => route('offline.session'),
+        'offlineUrl' => asset('offline.html'),
+        'logoutUrl' => url('logout'),
+        'baseUrl' => rtrim(url('/'), '/') . '/',
+        'dashboardAllLocations' => auth()->check() && auth()->user()->can('access_all_locations'),
+    ];
+@endphp
+<script>
+    window.OfflineConfig = @json($offlineConfig);
+</script>
+<script src="{{ asset('js/offline-store.js') }}"></script>
+<script src="{{ asset('js/sync-manager.js') }}"></script>
+<script src="{{ asset('js/offline-handler.js') }}"></script>
+<script src="{{ asset('js/offline-catalogue.js') }}"></script>
+<script src="{{ asset('js/offline-products-data.js') }}"></script>
+<script src="{{ asset('js/offline-dashboard-policy.js') }}"></script>
+<script src="{{ asset('js/offline-dashboard.js') }}"></script>
+<script src="{{ asset('js/offline-dashboard-data.js') }}"></script>
+<script src="{{ asset('js/offline-dashboard-filters.js') }}"></script>
+<script src="{{ asset('js/offline-products.js') }}"></script>
+<script src="{{ asset('js/offline-users.js') }}"></script>
+<script src="{{ asset('js/offline-variations.js') }}"></script>
+<script src="{{ asset('js/offline-price-groups.js') }}"></script>
+<script src="{{ asset('js/offline-units.js') }}"></script>
+<script src="{{ asset('js/offline-categories.js') }}"></script>
+<script src="{{ asset('js/offline-brands.js') }}"></script>
+<script src="{{ asset('js/offline-warranties.js') }}"></script>
+<script src="{{ asset('js/offline-directory.js') }}"></script>
+<script src="{{ asset('js/offline-workspace-render.js') }}"></script>
+<script src="{{ asset('js/offline-workspace.js') }}"></script>
+<script src="{{ asset('js/offline-inventory-data.js') }}"></script>
+<script src="{{ asset('js/offline-inventory.js') }}"></script>
+<script src="{{ asset('js/offline-pos-data.js') }}"></script>
+<script src="{{ asset('js/offline-pos.js') }}"></script>
+<script src="{{ asset('js/offline-pos-actions.js') }}"></script>

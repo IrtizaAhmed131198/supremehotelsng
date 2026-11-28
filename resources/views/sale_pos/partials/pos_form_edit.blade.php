@@ -216,6 +216,7 @@
 
 				@include('sale_pos.product_row', 
 					['product' => $sell_line, 
+					'offline_pos_meta' => $sell_line->offline_pos_meta ?? null,
 					'row_count' => $loop->index, 
 					'tax_dropdown' => $taxes, 
 					'sub_units' => !empty($sell_line->unit_details) ? $sell_line->unit_details : [],

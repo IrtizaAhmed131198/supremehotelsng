@@ -24,3 +24,4 @@ npm-debug.log
 public/.htaccess
 public/client_doc.txt
 public/error_log
+/docs/

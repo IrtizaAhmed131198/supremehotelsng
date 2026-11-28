@@ -1,0 +1,32 @@
+.offline-panel { font: 15px/1.6 system-ui, sans-serif; color: #172b3a; background: #fff; border: 1px solid #cbd5df; border-radius: 12px; padding: 24px; }
+.offline-page { margin: 0; background: #f1f5f9; }
+.offline-page main { max-width: 960px; margin: 32px auto 8vh; padding: 20px; }
+.offline-page label { display: block; font-weight: 600; margin: 12px 0 4px; }
+.offline-page input, .offline-page select { display: block; box-sizing: border-box; width: 100%; padding: 10px; border: 1px solid #9aabba; border-radius: 6px; font: inherit; background: white; color: #172b3a; }
+.offline-page .offline-checkbox input { display: inline-block; width: auto; }
+.offline-page details { margin: 16px 0; border: 1px solid #cbd5df; border-radius: 8px; padding: 12px; }
+.offline-page summary { cursor: pointer; font-weight: 600; }
+.offline-page button:disabled { opacity: .55; cursor: default; }
+.offline-card { border-bottom: 1px solid #dbe3eb; padding: 12px 0; overflow-wrap: anywhere; }
+.offline-card p { margin: 4px 0; }
+.offline-muted { color: #526779; font-size: 14px; }
+#catalogue-feedback { white-space: pre-line; }
+.offline-page h1 { margin-top: 0; }
+.offline-page button, .offline-page a { display: inline-block; padding: 9px 14px; margin: 4px 8px 4px 0; border-radius: 6px; border: 1px solid #526779; background: #fff; color: #153d60; font: inherit; cursor: pointer; }
+.offline-status { position: fixed; bottom: 16px; right: 16px; z-index: 10000; max-width: min(380px, 90vw); padding: 12px 16px; background: #fff; color: #172b3a; border: 1px solid #cbd5df; border-radius: 8px; box-shadow: 0 2px 12px #0002; font: 14px/1.5 system-ui, sans-serif; }
+.offline-status a { color: #174f7c; text-decoration: underline; margin-left: 8px; }
+.offline-status-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 6px; font-weight: 600; }
+.offline-status-toggle { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 28px; height: 28px; padding: 0; border: 1px solid #9aabba; border-radius: 4px; background: #fff; color: #172b3a; font: 20px/1 system-ui, sans-serif; cursor: pointer; }
+.offline-status-toggle:focus-visible { outline: 2px solid #174f7c; outline-offset: 2px; }
+.offline-status.is-minimized { padding: 8px 12px; }
+.offline-status.is-minimized .offline-status-header { margin-bottom: 0; }
+.offline-status[data-state="offline"], .offline-status[data-state="locked"] { border-color: #ad6d13; background: #fff8e8; }
+[hidden] { display: none !important; }
+@media print { .offline-status { display: none; } }
+[data-offline-dashboard-page="true"] #offline-status { display: none !important; }
+#dashboard-offline-notice { max-width: min(680px, 90vw); }
+#dashboard-offline-notice button { display: inline-block; margin: 6px 8px 0 0; padding: 5px 8px; border: 1px solid #9aabba; border-radius: 4px; background: white; color: #172b3a; }
+.offline-filter-status { font: 12px/1.5 system-ui,sans-serif; text-align: left; background: #fff; color: #172b3a; padding: 4px 8px; border-radius: 4px; margin-top: 8px; }
+.offline-date-panel { position: relative; z-index: 50; text-align: left; background: #fff; color: #172b3a; padding: 16px; margin-top: 8px; border: 1px solid #cbd5df; border-radius: 8px; }
+.offline-date-panel label { display: block; font-weight: 600; margin-bottom: 10px; }
+.offline-date-panel input, .offline-date-panel select { display: block; width: 100%; padding: 7px; border: 1px solid #9aabba; border-radius: 4px; background: white; color: #172b3a; }

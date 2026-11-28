@@ -1,64 +1,320 @@
-var staticCacheName = "pwa-v" + new Date().getTime();
-var filesToCache = [
-    '/css/app.css',
-    '/js/app.js',
-    '/js/vendor.js',
-    '/js/common.js',
-    '/images/icons/icon-192x192.png',
-    '/images/icons/icon-512x512.png',
-];
+/* Canonical worker; all legacy entry points load this implementation. */
+'use strict';
+const APP_BASE = new URL(self.location.pathname.includes('/vendor/') ? '../' : './', self.location.href);
+self.OfflineConfig = { baseUrl: APP_BASE.href };
+importScripts(new URL('js/offline-store.js', APP_BASE).href);
+importScripts(new URL('js/offline-dashboard-policy.js', APP_BASE).href);
+importScripts(new URL('js/offline-workspace-render.js', APP_BASE).href);
+importScripts(new URL('js/offline-inventory-data.js', APP_BASE).href);
+importScripts(new URL('js/offline-pos-data.js', APP_BASE).href);
+const CACHE = 'innfusion-shell-v31:' + APP_BASE.pathname;
+const SHELL = ['offline.html', 'css/offline.css', 'js/offline-store.js',
+    'js/sync-manager.js', 'js/offline-handler.js', 'js/offline-catalogue.js',
+    'js/offline-dashboard.js', 'js/offline-dashboard-policy.js', 'js/offline-dashboard-data.js',
+    'js/offline-dashboard-filters.js', 'js/offline-products-data.js', 'js/offline-products.js', 'js/offline-users.js', 'js/offline-variations.js', 'js/offline-price-groups.js', 'js/offline-units.js', 'js/offline-categories.js', 'js/offline-brands.js', 'js/offline-warranties.js', 'js/offline-directory.js', 'js/offline-workspace-render.js', 'js/offline-workspace.js', 'js/offline-inventory-data.js', 'js/offline-inventory.js', 'js/offline-pos-data.js', 'js/offline-pos.js', 'js/offline-pos-actions.js'].map(path => new URL(path, APP_BASE).href);
 
-// Cache on install
-self.addEventListener("install", event => {
-    this.skipWaiting();
-    event.waitUntil(
-        caches.open(staticCacheName)
-            .then(cache => {
-                // Add files one by one to handle failures gracefully
-                return Promise.allSettled(
-                    filesToCache.map(url => 
-                        cache.add(url).catch(err => {
-                            console.log('Failed to cache:', url, err);
-                            return null;
-                        })
-                    )
-                );
-            })
-            .then(() => {
-                console.log('Service Worker: Cache installation completed');
-            })
-    )
+function dashboardCache(active) {
+    return 'innfusion-dashboard-assets-v3:' + APP_BASE.pathname + ':' + encodeURIComponent(active.scope);
+}
+
+function productPageKey(value) {
+    const url = new URL(value); url.searchParams.delete('_'); url.searchParams.sort();
+    return url.href;
+}
+
+async function saveOriginalProductPage(request, response) {
+    if (!response.ok || response.redirected || !response.headers.get('Content-Type')?.includes('text/html')) return;
+    const owner = await offlineStore.identity();
+    if (response.headers.get('X-Offline-User') !== owner.userId || response.headers.get('X-Offline-Business') !== owner.businessId) return;
+    let html = await response.text();
+    // Preserve the original layout/scripts; only remove session-specific CSRF values.
+    html = html.replace(/<(?:meta|input)\b(?=[^>]*name=["'](?:csrf-token|_token)["'])[^>]*>/gi, tag =>
+        tag.replace(/(?:content|value)=["'][^"']*["']/i, match => match.split('=')[0] + '=""'));
+    html = html.replace(/<html\b/i, '<html data-offline-product-page="true"');
+    if (offlineDashboardPolicy.posRoute(request.url, APP_BASE.href)) html = offlinePosData.stripSecrets(html);
+    const collection = offlineDashboardPolicy.posRoute(request.url, APP_BASE.href) ? 'pos-pages' : offlineDashboardPolicy.inventoryRoute(request.url, APP_BASE.href) ? 'inventory-pages'
+        : offlineDashboardPolicy.directoryRoute(request.url, APP_BASE.href) ? 'directory-pages'
+        : offlineDashboardPolicy.warrantyRoute(request.url, APP_BASE.href) ? 'warranty-pages'
+        : offlineDashboardPolicy.brandRoute(request.url, APP_BASE.href) ? 'brand-pages'
+        : offlineDashboardPolicy.categoryRoute(request.url, APP_BASE.href) ? 'category-pages'
+        : offlineDashboardPolicy.unitRoute(request.url, APP_BASE.href) ? 'unit-pages'
+        : offlineDashboardPolicy.priceGroupRoute(request.url, APP_BASE.href) ? 'price-group-pages'
+        : offlineDashboardPolicy.variationRoute(request.url, APP_BASE.href) ? 'variation-pages'
+        : offlineDashboardPolicy.userRoute(request.url, APP_BASE.href) ? 'user-pages' : 'product-pages';
+    await offlineStore.put(collection, productPageKey(request.url), { html }, 'business', owner.scope);
+}
+
+self.addEventListener('message', event => {
+    if (event.data?.type !== 'SAVE_HOME') return;
+    event.waitUntil((async () => {
+        try {
+            const active = await offlineStore.identity();
+            const sourceAllowed = event.source && offlineDashboardPolicy.isHome(event.source.url, APP_BASE.href);
+            if (!sourceAllowed || event.data.scope !== active.scope) {
+                throw new Error('Dashboard session changed. Reload while connected.');
+            }
+            const { html, assets, required } = event.data;
+            if (typeof html !== 'string' || html.length > 20000000 || !html.includes('data-offline-dashboard="true"') ||
+                !Array.isArray(assets) || assets.length > 256 || !Array.isArray(required) ||
+                assets.some(url => !offlineDashboardPolicy.isAsset(url, APP_BASE.href)) || required.some(url => !assets.includes(url))) {
+                throw new Error('Dashboard data or assets could not be prepared.');
+            }
+            const cache = await caches.open(dashboardCache(active));
+            await Promise.allSettled(assets.map(async url => {
+                if (await cache.match(url)) return;
+                const controller = new AbortController();
+                const timeout = setTimeout(() => controller.abort(), 12000);
+                try {
+                    const response = await fetch(url, { signal: controller.signal,
+                        mode: new URL(url).origin === self.location.origin ? 'same-origin' : 'no-cors' });
+                    if (response.ok || response.type === 'opaque') await cache.put(url, response);
+                } finally { clearTimeout(timeout); }
+            }));
+            for (const url of required) {
+                if (!await cache.match(url)) throw new Error('A dashboard stylesheet could not be downloaded. Keep the connection and reload.');
+            }
+            if ((await offlineStore.identity()).scope !== active.scope) throw new Error('Dashboard account changed.');
+            const savedAt = Date.now();
+            await offlineStore.put('dashboard', 'page', { html, savedAt }, 'business', active.scope);
+            event.ports[0]?.postMessage({ ready: true, savedAt });
+        } catch (error) { event.ports[0]?.postMessage({ ready: false, message: error.message }); }
+    })());
 });
 
-// Clear cache on activate
+self.addEventListener('install', event => {
+    event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));
+});
+
 self.addEventListener('activate', event => {
-    event.waitUntil(
-        caches.keys().then(cacheNames => {
-            return Promise.all(
-                cacheNames
-                    .filter(cacheName => (cacheName.startsWith("pwa-")))
-                    .filter(cacheName => (cacheName !== staticCacheName))
-                    .map(cacheName => caches.delete(cacheName))
-            );
-        })
-    );
+    event.waitUntil((async () => {
+        for (const name of await caches.keys()) {
+            if (name.startsWith('pwa-') || (name.startsWith('innfusion-shell-') && name.endsWith(':' + APP_BASE.pathname) && name !== CACHE)) {
+                await caches.delete(name);
+            }
+        }
+        await self.clients.claim();
+    })());
 });
 
-// Serve from Cache
-self.addEventListener("fetch", event => {
-    // Don't cache manifest.json - always fetch fresh
-    if (event.request.url.includes('manifest.json')) {
-        event.respondWith(fetch(event.request));
+self.addEventListener('fetch', event => {
+    const request = event.request;
+    const url = new URL(request.url);
+    if (url.origin !== self.location.origin && !offlineDashboardPolicy.isAsset(url.href, APP_BASE.href)) return;
+    // A successful logout locks local access even when it originates outside the app UI.
+    if (url.href === new URL('logout', APP_BASE).href) {
+        event.respondWith((async () => {
+            const response = await fetch(request);
+            if (response.ok || response.type === 'opaqueredirect') await offlineStore.lock();
+            return response;
+        })());
         return;
     }
-    
-    event.respondWith(
-        caches.match(event.request)
-            .then(response => {
-                return response || fetch(event.request);
-            })
-            .catch(() => {
-                return caches.match('offline');
-            })
-    )
+    if (request.method !== 'GET') return;
+    const assetUrl = new URL(url.href);
+    assetUrl.search = '';
+    if (SHELL.includes(assetUrl.href)) {
+        event.respondWith(caches.open(CACHE).then(async cache => {
+            return (await cache.match(assetUrl.href)) || fetch(request);
+        }));
+    } else if (request.mode === 'navigate') {
+        // Login and other online-only pages use the browser's normal network behavior.
+        const invoiceRoute = url.pathname.startsWith(APP_BASE.pathname) ? url.pathname.slice(APP_BASE.pathname.length).match(/^(?:invoice|quote)\/([^/]+)$/) : null;
+        if (!offlineDashboardPolicy.isHome(url.href, APP_BASE.href) && !offlineDashboardPolicy.moduleRoute(url.href, APP_BASE.href) && !invoiceRoute) return;
+        event.respondWith((async () => {
+            let networkResponse;
+            try {
+                if (offlineDashboardPolicy.inventoryRoute(url.href, APP_BASE.href)?.id?.startsWith('local-')) throw new Error('Use the local inventory record.');
+                if (offlineDashboardPolicy.posRoute(url.href, APP_BASE.href)?.id?.startsWith('local-')) throw new Error('Use the local POS sale.');
+                const posEdit = offlineDashboardPolicy.posRoute(url.href, APP_BASE.href);
+                let pendingEdit = false;
+                if (posEdit?.id && ['edit', 'return'].includes(posEdit.kind)) {
+                    try {
+                        const record = (await offlinePosData.state()).get(posEdit.id);
+                        pendingEdit = posEdit.kind === 'return' ? Boolean(record?.pending_return_form) : Boolean(record?.pending_operation || record?.pending_action);
+                    } catch (error) { /* An online sign-in must still be reachable. */ }
+                }
+                if (pendingEdit) throw new Error('Preserve the pending local POS edit.');
+                const response = await fetch(request);
+                networkResponse = response;
+                if ([401, 403].includes(response.status) || (response.redirected &&
+                    new URL(response.url).pathname === new URL('login', APP_BASE).pathname)) {
+                    try { await offlineStore.lock(); } catch (error) { /* Storage must not replace a valid server response. */ }
+                }
+                if (offlineDashboardPolicy.moduleRoute(url.href, APP_BASE.href)) {
+                    event.waitUntil(saveOriginalProductPage(request, response.clone()).catch(() => {}));
+                }
+                if (response.status < 500) return response;
+            } catch (error) { /* Try only an authorized snapshot of the requested dashboard. */ }
+            try {
+                if (invoiceRoute) {
+                    const record = [...(await offlinePosData.state()).records.values()].find(row => row.invoice_token === decodeURIComponent(invoiceRoute[1]));
+                    if (record?.action_views?.invoice_page) return new Response(record.action_views.invoice_page, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+                    throw new Error('This invoice page has not been prepared for offline use.');
+                }
+                const bundle = (await offlineStore.get('workspace', 'templates'))?.data;
+                if (bundle) {
+                    const pos = offlineDashboardPolicy.posRoute(url.href, APP_BASE.href);
+                    if (pos) {
+                        const allowed = pos.kind === 'return' ? bundle.pos?.actions?.return : bundle.pos?.permissions?.[pos.id ? 'update' : pos.kind === 'create' ? 'create' : 'view'];
+                        if (allowed === false) return new Response('This POS screen is not available with your current permissions.', { status: 403 });
+                        if (pos.id) {
+                            const record = (await offlinePosData.state()).get(pos.id);
+                            if (!record) throw new Error('This sale is not downloaded.');
+                            if (Array.isArray(bundle.pos?.allowedLocations) && !bundle.pos.allowedLocations.map(Number).includes(Number(record.location_id))) return new Response('This POS location is not available.', { status: 403 });
+                            if (pos.kind === 'return') return new Response(offlinePosData.returnPage(record), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Offline-POS': 'return' } });
+                            return new Response(offlinePosData.edit(record, APP_BASE.href), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Offline-POS': 'template' } });
+                        }
+                    }
+                    const inventory = offlineDashboardPolicy.inventoryRoute(url.href, APP_BASE.href);
+                    if (inventory && bundle.permissions?.['inventory_request.' + (inventory.kind === 'edit' ? 'approve' : inventory.kind === 'create' ? 'create' : 'view')] === false) return new Response('This screen is not available with your current offline permissions.', { status: 403, headers: { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' } });
+                    if (inventory?.id) {
+                        const record = (await offlineInventoryData.state()).get(inventory.id);
+                        const html = bundle.pages['inventory-requests/__record__' + (inventory.kind === 'edit' ? '/edit' : '')];
+                        if (!record || !html) throw new Error('Inventory request is not downloaded.');
+                        const allowed = bundle.settings?.allowedLocations;
+                        if (Array.isArray(allowed) && !(inventory.kind === 'edit' ? [record.source_location_id] : [record.source_location_id, record.destination_location_id]).some(id => allowed.map(Number).includes(Number(id)))) return new Response('This inventory location is not available offline.', { status: 403, headers: { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' } });
+                        return new Response(offlineInventoryData.render(html, inventory.kind, record, { ...bundle.settings, base: APP_BASE.href }), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Offline-Inventory': 'template' } });
+                    }
+                    const product = offlineDashboardPolicy.productRoute(url.href, APP_BASE.href), user = offlineDashboardPolicy.userRoute(url.href, APP_BASE.href);
+                    const route = product || user, domain = product ? 'product' : 'user';
+                    const action = route?.kind === 'detail' ? 'view' : route?.kind === 'edit' ? 'update' : route?.kind === 'create' ? 'create' : null;
+                    if (action && bundle.permissions?.[domain + '.' + action] === false) return new Response('This screen is not available with your current offline permissions.', { status: 403, headers: { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' } });
+                    const edit = product?.kind === 'edit' ? ['products', product.id] : user?.kind === 'edit' ? ['users', user.id] : null;
+                    let path = url.pathname.slice(APP_BASE.pathname.length).replace(/\/$/, '');
+                    if (['contacts', 'taxonomies'].includes(path)) path += '?type=' + (url.searchParams.get('type') || (path === 'taxonomies' ? 'product' : ''));
+                    let html = bundle.pages[edit ? edit[0] + '/__record__/edit' : path];
+                    let viewOptions;
+                    if (html) {
+                        const options = (await offlineStore.get('workspace-options', edit ? edit[0] : path.split('/')[0]))?.data; viewOptions = options;
+                        if (options) html = offlineWorkspaceRender.options(html, options);
+                    }
+                    if (html && edit) {
+                        if (await offlineStore.get(edit[0] === 'products' ? 'product-deletions' : 'user-deletions', edit[1])) throw new Error('Deleted record');
+                        const record = (await offlineStore.get('workspace-' + edit[0], edit[1]))?.data;
+                        if (!record?.form) throw new Error('Record not downloaded.');
+                        html = offlineWorkspaceRender.edit(html, edit[0], record, { ...bundle.settings, base: APP_BASE.href, options: viewOptions });
+                    }
+                    if (html) return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Offline-Workspace': 'template' } });
+                }
+            } catch (error) { /* Keep existing authorized snapshots available for older records. */ }
+            if (offlineDashboardPolicy.posRoute(url.href, APP_BASE.href)) {
+                try {
+                    const route = offlineDashboardPolicy.posRoute(url.href, APP_BASE.href);
+                    if (route.id) throw new Error('An owned sale record is required.');
+                    const page = await offlineStore.get('pos-pages', productPageKey(url.href));
+                    if (page) return new Response(page.data.html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Offline-POS': 'snapshot' } });
+                } catch (error) { /* Require an owned, unexpired POS page. */ }
+            }
+            if (offlineDashboardPolicy.inventoryRoute(url.href, APP_BASE.href)) {
+                try {
+                    const route = offlineDashboardPolicy.inventoryRoute(url.href, APP_BASE.href);
+                    if (route.id && await offlineStore.get('inventory-deletions', route.id)) throw new Error('Deleted request');
+                    const page = await offlineStore.get('inventory-pages', productPageKey(url.href));
+                    if (page) return new Response(page.data.html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Offline-Inventory': 'snapshot' } });
+                } catch (error) { /* Require an owned, unexpired snapshot. */ }
+            }
+            if (offlineDashboardPolicy.isHome(url.href, APP_BASE.href)) {
+                try {
+                    const snapshot = await offlineStore.get('dashboard', 'page');
+                    if (snapshot) return new Response(snapshot.data.html, {
+                        headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Offline-Dashboard': 'snapshot' }
+                    });
+                } catch (error) { /* Locked, expired, or never prepared. */ }
+            }
+            if (offlineDashboardPolicy.productRoute(url.href, APP_BASE.href)) {
+                try {
+                    const route = offlineDashboardPolicy.productRoute(url.href, APP_BASE.href);
+                    if (route.id && await offlineStore.get('product-deletions', String(route.id))) throw new Error('Deleted product');
+                    const snapshot = await offlineStore.get('product-pages', productPageKey(request.url));
+                    if (snapshot) return new Response(snapshot.data.html, {
+                        headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Offline-Products': 'snapshot' }
+                    });
+                } catch (error) { /* Locked, expired, or not prepared on this device. */ }
+            }
+            if (offlineDashboardPolicy.directoryRoute(url.href, APP_BASE.href)) {
+                try {
+                    const snapshot = await offlineStore.get('directory-pages', productPageKey(request.url));
+                    if (snapshot) return new Response(snapshot.data.html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Offline-Directory': 'snapshot' } });
+                } catch (error) { /* Require a saved page and valid account scope. */ }
+            }
+            const userRoute = offlineDashboardPolicy.userRoute(url.href, APP_BASE.href);
+            if (userRoute) {
+                try {
+                    if (userRoute.id && await offlineStore.get('user-deletions', userRoute.id)) throw new Error('Deleted user');
+                    const snapshot = await offlineStore.get('user-pages', productPageKey(request.url));
+                    if (snapshot) return new Response(snapshot.data.html, { headers: { 'Content-Type': 'text/html; charset=utf-8',
+                        'Cache-Control': 'no-store', 'X-Offline-Users': 'snapshot' } });
+                } catch (error) { /* Require a saved page and valid account scope. */ }
+            }
+            if (offlineDashboardPolicy.variationRoute(url.href, APP_BASE.href)) {
+                try {
+                    const snapshot = await offlineStore.get('variation-pages', productPageKey(request.url));
+                    if (snapshot) return new Response(snapshot.data.html, { headers: { 'Content-Type': 'text/html; charset=utf-8',
+                        'Cache-Control': 'no-store', 'X-Offline-Variations': 'snapshot' } });
+                } catch (error) { /* Require an authorized, unexpired snapshot. */ }
+            }
+            if (offlineDashboardPolicy.priceGroupRoute(url.href, APP_BASE.href)) {
+                try {
+                    const snapshot = await offlineStore.get('price-group-pages', productPageKey(request.url));
+                    if (snapshot) return new Response(snapshot.data.html, { headers: { 'Content-Type': 'text/html; charset=utf-8',
+                        'Cache-Control': 'no-store', 'X-Offline-Price-Groups': 'snapshot' } });
+                } catch (error) { /* Require an authorized, unexpired snapshot. */ }
+            }
+            if (offlineDashboardPolicy.unitRoute(url.href, APP_BASE.href)) {
+                try {
+                    const snapshot = await offlineStore.get('unit-pages', productPageKey(request.url));
+                    if (snapshot) return new Response(snapshot.data.html, { headers: { 'Content-Type': 'text/html; charset=utf-8',
+                        'Cache-Control': 'no-store', 'X-Offline-Units': 'snapshot' } });
+                } catch (error) { /* Require an authorized, unexpired snapshot. */ }
+            }
+            if (offlineDashboardPolicy.categoryRoute(url.href, APP_BASE.href)) {
+                try {
+                    const snapshot = await offlineStore.get('category-pages', productPageKey(request.url));
+                    if (snapshot) return new Response(snapshot.data.html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Offline-Categories': 'snapshot' } });
+                } catch (error) { /* Require an authorized, unexpired snapshot. */ }
+            }
+            if (offlineDashboardPolicy.brandRoute(url.href, APP_BASE.href)) {
+                try {
+                    const snapshot = await offlineStore.get('brand-pages', productPageKey(request.url));
+                    if (snapshot) return new Response(snapshot.data.html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Offline-Brands': 'snapshot' } });
+                } catch (error) { /* Require an authorized, unexpired snapshot. */ }
+            }
+            if (offlineDashboardPolicy.warrantyRoute(url.href, APP_BASE.href)) {
+                try {
+                    const snapshot = await offlineStore.get('warranty-pages', productPageKey(request.url));
+                    if (snapshot) return new Response(snapshot.data.html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Offline-Warranties': 'snapshot' } });
+                } catch (error) { /* Require an authorized, unexpired snapshot. */ }
+            }
+            // A server failure is different from a disconnected browser; preserve its response.
+            if (networkResponse) return networkResponse;
+            const home = new URL('home', APP_BASE).href.replace(/"/g, '&quot;');
+            return new Response('<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Offline</title></head>' +
+                '<body style="font:16px/1.6 system-ui;padding:32px"><h1>You are offline</h1>' +
+                '<p>This screen has not been downloaded for offline access, or offline access has expired. Reconnect and open your dashboard first.</p>' +
+                '<a href="' + home + '">Open dashboard</a></body></html>', {
+                status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }
+            });
+        })());
+    } else if (offlineDashboardPolicy.isAsset(url.href, APP_BASE.href)) {
+        event.respondWith((async () => {
+            try {
+                const response = await fetch(request);
+                const assetCopy = response.ok || response.type === 'opaque' ? response.clone() : null;
+                event.waitUntil((async () => {
+                    if (assetCopy) {
+                        const active = await offlineStore.identity();
+                        await (await caches.open(dashboardCache(active))).put(request, assetCopy);
+                    }
+                })().catch(() => {}));
+                return response;
+            } catch (error) {
+                try {
+                    const active = await offlineStore.identity();
+                    const cached = await (await caches.open(dashboardCache(active))).match(request);
+                    if (cached) return cached;
+                } catch (failure) { /* Local access has expired or the asset was not loaded before. */ }
+                return Response.error();
+            }
+        })());
+    }
 });

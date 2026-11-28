@@ -1,2 +1,90 @@
-<h1>You are offline</h1>
-<p>Please check your internet connection.</p>
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#153d60">
+    <title>Offline workspace</title>
+    <!-- offline-base -->
+    <link rel="stylesheet" href="css/offline.css">
+</head>
+<body class="offline-page">
+<main id="offline-center" class="offline-panel">
+    <h1>Offline workspace</h1>
+    <p id="offline-message" role="status" aria-live="polite">Checking this device…</p>
+    <p id="offline-verified"></p>
+    <p>Download products and contacts while connected, then search and prepare new entries offline. Sales, payments, opening stock and edits to existing records still require the main application.</p>
+    <section id="catalogue-workspace" aria-label="Products and contacts">
+        <p id="catalogue-feedback" role="status" aria-live="polite"></p>
+        <label for="catalogue-location">Branch</label>
+        <select id="catalogue-location"><option value="">Connect to load branches</option></select>
+        <div class="offline-actions">
+            <button id="catalogue-download" type="button">Download / refresh data</button>
+            <button id="catalogue-sync" type="button">Synchronize saved entries</button>
+        </div>
+        <p id="catalogue-updated">No data downloaded for this branch.</p>
+        <label for="catalogue-search">Search downloaded products and contacts</label>
+        <input id="catalogue-search" type="search" placeholder="Name, SKU, phone or contact ID" autocomplete="off">
+        <label for="catalogue-kind">Show</label>
+        <select id="catalogue-kind"><option value="products">Products</option><option value="contacts">Contacts</option></select>
+        <p id="catalogue-count"></p>
+        <div id="catalogue-results" aria-live="polite"></div>
+        <button id="catalogue-more" type="button" hidden>Show more</button>
+        <details id="catalogue-product-panel">
+            <summary>New single product</summary>
+            <p>Price includes the selected tax. Purchase cost starts at zero; add costs, images, variations and opening stock online.</p>
+            <form id="catalogue-product-form">
+                <label>Name <input name="name" required maxlength="255"></label>
+                <label>SKU <input name="sku" maxlength="100" placeholder="Leave empty for a server-generated SKU"></label>
+                <label>Unit <select name="unit_id" required></select></label>
+                <label>Brand <select name="brand_id"></select></label>
+                <label>Category <select name="category_id"></select></label>
+                <label>Tax <select name="tax_id"></select></label>
+                <label>Selling price including tax <input name="selling_price" type="number" min="0" max="999999999.9999" step="0.0001" required></label>
+                <label class="offline-checkbox"><input name="enable_stock" type="checkbox"> Track stock (no opening stock is posted)</label>
+                <button type="submit">Save on this device</button>
+                <button type="button" class="catalogue-cancel-edit" hidden>Cancel correction</button>
+            </form>
+        </details>
+        <details id="catalogue-contact-panel">
+            <summary>New customer or supplier</summary>
+            <form id="catalogue-contact-form">
+                <label>Type <select name="type" required></select></label>
+                <label>First name <input name="first_name" required maxlength="100"></label>
+                <label>Last name <input name="last_name" maxlength="100"></label>
+                <label>Business name <input name="supplier_business_name" maxlength="255"></label>
+                <label>Phone <input name="mobile" type="tel" required maxlength="50"></label>
+                <label>Email <input name="email" type="email" maxlength="255"></label>
+                <label>Contact ID <input name="contact_id" maxlength="100" placeholder="Leave empty for a server-generated ID"></label>
+                <label>Customer group <select name="customer_group_id"></select></label>
+                <label>Address <input name="address_line_1" maxlength="255"></label>
+                <label>City <input name="city" maxlength="100"></label>
+                <button type="submit">Save on this device</button>
+                <button type="button" class="catalogue-cancel-edit" hidden>Cancel correction</button>
+            </form>
+        </details>
+        <h2>Saved products and contacts</h2>
+        <div id="catalogue-pending"></div>
+    </section>
+    <h2>Pending entries</h2>
+    <ul id="offline-queue"></ul>
+    <p>Saved entries stay on this browser until the server confirms them. Keep this device and its browser data until synchronization is complete.</p>
+    <button id="offline-retry" type="button">Check connection</button>
+    <a href="home">Open application</a>
+    <a href="login">Sign in online</a>
+    <noscript>JavaScript is required to access locally stored information.</noscript>
+</main>
+<script src="js/offline-store.js"></script>
+<script src="js/sync-manager.js"></script>
+<script src="js/offline-handler.js"></script>
+<script src="js/offline-catalogue.js"></script>
+<script src="js/offline-dashboard-policy.js"></script>
+<script src="js/offline-workspace-render.js"></script>
+<script src="js/offline-pos-data.js"></script>
+<script src="js/offline-pos.js"></script>
+<script src="js/offline-pos-actions.js"></script>
+<script>
+if ('serviceWorker' in navigator) navigator.serviceWorker.register(new URL('serviceworker.js', document.baseURI)).catch(function () {});
+</script>
+</body>
+</html>

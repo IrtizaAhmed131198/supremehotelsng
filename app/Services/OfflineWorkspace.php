@@ -1,0 +1,161 @@
+<?php
+
+namespace App\Services;
+
+use App\Http\Controllers\{BrandController, ContactController, CustomerGroupController, ManageUserController, ProductController, SellingPriceGroupController, TaxonomyController, UnitController, VariationTemplateController, WarrantyController};
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\{Cache, Facade, URL};
+
+class OfflineWorkspace
+{
+    const VERSION = 31;
+
+    public static function productForm(\App\Product $product): array
+    {
+        $product->loadMissing(['variations', 'product_locations']);
+        return array_merge($product->getAttributes(), ['sub_unit_ids' => $product->sub_unit_ids ?? [], 'product_locations' => $product->product_locations->pluck('id')->all(),
+            'variations' => $product->variations->map->getAttributes()->all()]);
+    }
+    public static function userForm(\App\User $person): array
+    {
+        $person->loadMissing(['roles', 'permissions', 'contactAccess']);
+        // Explicit edit-form fields only: future authentication columns must not enter browser storage.
+        $fields = explode(',', 'id,business_id,status,surname,first_name,last_name,email,username,allow_login,is_enable_service_staff_pin,selected_contacts,referral_code,cmmsn_percent,max_sales_discount_percent,dob,gender,marital_status,blood_group,contact_number,alt_number,family_number,fb_link,twitter_link,social_media_1,social_media_2,custom_field_1,custom_field_2,custom_field_3,custom_field_4,guardian_name,id_proof_name,id_proof_number,permanent_address,current_address,bank_details');
+        return $person->only($fields) +
+            ['role' => $person->roles->first()?->id, 'location_permissions' => $person->permissions->pluck('name')->filter(fn ($p) => str_starts_with($p, 'location.'))->values()->all(),
+            'access_all_locations' => $person->can('access_all_locations'), 'role_name' => str_replace('#'.$person->business_id, '', $person->roles->first()?->name ?? ''),
+            'selected_contact_ids' => $person->contactAccess->pluck('id')->all(), 'contact_options' => $person->contactAccess->pluck('name', 'id')->all()];
+    }
+
+    public function modules($user): array
+    {
+        $out = [];
+        $add = function ($allow, $path, $controller, $collection, $meta = 'offline_meta', $params = []) use (&$out) {
+            if ($allow) $out[$path] = compact('path', 'controller', 'collection', 'meta', 'params');
+        };
+        foreach (['supplier', 'customer'] as $type) $add($user->can($type.'.view') || $user->can($type.'.view_own'), 'contacts?type='.$type, ContactController::class, 'party-records', 'offline_meta', ['type' => $type]);
+        $add($user->can('customer.view'), 'customer-group', CustomerGroupController::class, 'customerGroup-records', 4);
+        $add($user->can('unit.view') || $user->can('unit.create'), 'units', UnitController::class, 'unit-records');
+        $add($user->can('brand.view') || $user->can('brand.create'), 'brands', BrandController::class, 'brand-records', 3);
+        $add($user->can('category.view') || $user->can('category.create'), 'taxonomies?type=product', TaxonomyController::class, 'category-records', 'offline_meta', ['type' => 'product']);
+        $add($user->can('product.create'), 'variation-templates', VariationTemplateController::class, 'variation-records', 3);
+        $add($user->can('product.create'), 'selling-price-group', SellingPriceGroupController::class, 'price-group-records', 3);
+        $add($user->can('product.view') || $user->can('product.create'), 'warranties', WarrantyController::class, 'warranty-records');
+        $add($user->can('product.view') || $user->can('product.create'), 'products', ProductController::class, 'product-table');
+        $add($user->can('user.view') || $user->can('user.create'), 'users', ManageUserController::class, 'user-table');
+        $add($user->can('inventory_request.view'), 'inventory-requests', \App\Http\Controllers\InventoryRequestController::class, 'inventory-records');
+        if ($user->can('inventory_request.create') || $user->can('inventory_request.approve')) $out['inventory-requests/products'] = ['path' => 'inventory-requests/products', 'controller' => null, 'collection' => 'inventory-products', 'meta' => 'offline_meta', 'params' => [], 'dataOnly' => true];
+        if (OfflinePos::permissions($user)['view']) {
+            $out['pos'] = ['path' => 'pos', 'controller' => \App\Http\Controllers\SellPosController::class, 'collection' => 'pos-records', 'meta' => 'offline_meta', 'params' => [], 'posData' => true];
+            foreach (['products', 'customers'] as $kind) $out['pos/'.$kind] = ['path' => 'pos/'.$kind, 'controller' => null, 'collection' => 'pos-'.$kind, 'meta' => 'offline_meta', 'params' => [], 'dataOnly' => true, 'posData' => true];
+        }
+        return $out;
+    }
+
+    public function revision($user): string
+    {
+        $permissions = $user->getAllPermissions()->pluck('name')->sort()->values()->all();
+        $locations = \App\BusinessLocation::where('business_id', $user->business_id)->selectRaw('COUNT(*) AS count, MAX(updated_at) AS latest')->first()->getAttributes();
+        $roles = \Spatie\Permission\Models\Role::where('business_id', $user->business_id)->selectRaw('COUNT(*) AS count, MAX(updated_at) AS latest')->first()->getAttributes();
+        $register = OfflinePos::permissions($user)['view'] ? \App\CashRegister::where('business_id', $user->business_id)->where('user_id', $user->id)->where('status', 'open')->latest('id')->value('id') : null;
+        return hash('sha256', json_encode([self::VERSION, $register, $user->business_id, $user->id, $user->updated_at, $permissions,
+            $user->permitted_locations(), $locations, $roles, $user->business?->updated_at, request()->root(), session('user.language'), session('currency'), session('business.date_format'), session('business.common_settings'), session('business.custom_labels')], JSON_THROW_ON_ERROR));
+    }
+
+    /** Render existing controllers in-process: no loopback HTTP, no record-specific page requests. */
+    public function read(Request $original, array $module, string $method = 'index', array $args = [], array $params = [], bool $ajax = false)
+    {
+        $request = Request::create($original->root().'/'.explode('?', $module['path'])[0], 'GET', $params + $module['params'], $original->cookies->all(), [], $original->server->all());
+        $request->setLaravelSession($original->session()); $request->setUserResolver($original->getUserResolver());
+        $request->attributes->set('offline_template', true);
+        $request->headers->remove('Content-Type');
+        $request->headers->remove('X-Requested-With');
+        if ($ajax) $request->headers->set('X-Requested-With', 'XMLHttpRequest');
+        app()->instance('request', $request); Facade::clearResolvedInstance('request'); URL::setRequest($request);
+        try {
+            $result = app($module['controller'])->{$method}(...$args);
+            return $ajax ? $result->getData(true) : $result->render();
+        } finally { app()->instance('request', $original); Facade::clearResolvedInstance('request'); URL::setRequest($original); }
+    }
+
+    public function templates(Request $request, string $revision): array
+    {
+        $bundle = Cache::remember('offline-workspace:'.$revision, now()->addDays(7), function () use ($request, $revision) {
+            $pages = []; $errors = []; $user = $request->user();
+            foreach ($this->modules($user) as $module) {
+                if (!empty($module['dataOnly'])) continue;
+                try { $pages[$module['path']] = $this->sanitize($this->read($request, $module)); }
+                catch (\Throwable $e) { report($e); $errors[$module['path']] = 'This module template could not be prepared.'; }
+            }
+            foreach ([['products/create', ProductController::class, 'create', [], 'product.create'], ['products/quick_add', ProductController::class, 'quickAdd', [], 'product.create'], ['products/__record__/edit', ProductController::class, 'edit', [0], 'product.update'],
+                ['users/create', ManageUserController::class, 'create', [], 'user.create'], ['users/__record__/edit', ManageUserController::class, 'edit', [0], 'user.update'],
+                ['inventory-requests/create', \App\Http\Controllers\InventoryRequestController::class, 'create', [], 'inventory_request.create'],
+                ['inventory-requests/__record__/edit', \App\Http\Controllers\InventoryRequestController::class, 'edit', [0], 'inventory_request.approve'],
+                ['inventory-requests/__record__', \App\Http\Controllers\InventoryRequestController::class, 'show', [0], 'inventory_request.view'],
+                ['pos/create', \App\Http\Controllers\SellPosController::class, 'create', [], 'sell.create']] as [$path, $controller, $method, $args, $permission]) {
+                if (!$user->can($permission)) continue;
+                try { $pages[$path] = $this->sanitize($this->read($request, ['path' => $path, 'params' => [], 'controller' => $controller], $method, $args)); }
+                catch (\Throwable $e) { report($e); $errors[$path] = 'This form template could not be prepared.'; }
+            }
+            $permissions = []; foreach (['product', 'user'] as $type) foreach (['view', 'create', 'update'] as $action) $permissions[$type.'.'.$action] = $user->can($type.'.'.$action);
+            foreach (['view', 'create', 'approve', 'accept', 'update', 'delete'] as $action) $permissions['inventory_request.'.$action] = $user->can('inventory_request.'.$action);
+            $pos = []; if (OfflinePos::permissions($user)['view']) {
+                try { $pos = OfflinePosData::templates($request); } catch (\Throwable $e) { report($e); $errors['pos'] = 'POS reference data could not be prepared.'; }
+            }
+            return ['revision' => $revision, 'pages' => $pages, 'errors' => $errors, 'permissions' => $permissions, 'pos' => $pos, 'settings' => ['allowedLocations' => $user->permitted_locations(), 'decimal' => session('currency.decimal_separator', '.'), 'thousand' => session('currency.thousand_separator', ','), 'quantityPrecision' => session('business.quantity_precision', 2), 'dateFormat' => session('business.date_format', 'd/m/Y')],
+                'modules' => array_values(array_map(fn ($m) => array_diff_key($m, ['controller' => true]), $this->modules($user)))];
+        });
+        if ($bundle['errors']) Cache::forget('offline-workspace:'.$revision);
+        return $bundle;
+    }
+
+    public function sanitize(string $html): string
+    {
+        $html = preg_replace_callback('/<(?:meta|input)\b(?=[^>]*name=["\'](?:csrf-token|_token)["\'])[^>]*>/i',
+            fn ($m) => preg_replace('/(?:content|value)=["\'][^"\']*["\']/i', 'value=""', $m[0]), $html);
+        return preg_replace('/<html\b/i', '<html data-offline-product-page="true"', $html, 1);
+    }
+
+    public function batch(Request $request, array $cursors, array $known): array
+    {
+        $result = []; $user = $request->user();
+        foreach ($this->modules($user) as $path => $module) {
+            if (!array_key_exists($path, $cursors)) continue;
+            $start = (int) $cursors[$path];
+            $data = !empty($module['posData']) ? OfflinePosData::batch($request, $path, $start) : (!empty($module['dataOnly']) ? OfflineInventoryRequests::productsBatch($user, $start) : $this->read($request, $module, 'index', [], ['draw' => 1, 'start' => $start, 'length' => 100], true));
+            if (isset($data['error']) || !isset($data['data'], $data['recordsFiltered'])) throw new \RuntimeException('Offline records could not be read for '.$path);
+            $changed = []; $ids = []; $versions = $known[$path] ?? [];
+            foreach ($data['data'] as $row) {
+                $raw = $row[$module['meta']] ?? null; $record = is_string($raw) ? json_decode(base64_decode($raw), true, 512, JSON_THROW_ON_ERROR) : $raw;
+                if (!isset($record['id'])) $record['id'] = $row['id'] ?? null;
+                if (empty($record['id']) || empty($record['version'])) throw new \RuntimeException('Missing offline identity for '.$path);
+                $id = (string) $record['id']; $key = $path === 'products' ? $id.':'.($record['location_id'] ?? '') : $id; $ids[] = $key;
+                $stamp = hash('sha256', json_encode($row, JSON_THROW_ON_ERROR));
+                // Only changed rows travel back to the browser, including after reconnect.
+                if (($versions[$key] ?? null) === $stamp) continue;
+                $entry = ['id' => $id, 'key' => $key, 'stamp' => $stamp, 'version' => $record['version'], 'row' => $row, 'record' => $record];
+                if ($path === 'products' && $user->can('product.update')) {
+                    $product = \App\Product::with(['variations', 'product_locations'])->where('business_id', $user->business_id)->findOrFail($id);
+                    $entry['form'] = self::productForm($product);
+                }
+                if ($path === 'users' && $user->can('user.update')) {
+                    $person = \App\User::with(['roles', 'permissions', 'contactAccess'])->where('business_id', $user->business_id)->findOrFail($id);
+                    $entry['form'] = self::userForm($person);
+                }
+                $changed[] = $entry;
+            }
+            $next = $start + count($data['data']); $complete = $next >= (int) $data['recordsFiltered'];
+            if (!$complete && !$data['data']) throw new \RuntimeException('Offline pagination did not advance.');
+            $result[$path] = ['entries' => $changed, 'ids' => $ids, 'next' => $next, 'complete' => $complete, 'collection' => $module['collection']];
+            if ($path === 'products' && $start === 0) {
+                $units = \App\Unit::where('business_id', $user->business_id)->get(['id', 'actual_name', 'base_unit_id']);
+                $categories = \App\Category::where('business_id', $user->business_id)->where('category_type', 'product')->get(['id', 'name', 'parent_id']);
+                $result[$path]['options'] = ['unit_id' => $units->whereNull('base_unit_id')->pluck('actual_name', 'id'), 'sub_unit_ids[]' => $units->pluck('actual_name', 'id'),
+                    'brand_id' => \App\Brands::where('business_id', $user->business_id)->pluck('name', 'id'), 'category_id' => $categories->where('parent_id', 0)->pluck('name', 'id'),
+                    'sub_category_id' => $categories->where('parent_id', '!=', 0)->pluck('name', 'id'),
+                    '_categoryParents' => $categories->pluck('parent_id', 'id'), '_unitParents' => $units->pluck('base_unit_id', 'id')];
+            }
+        }
+        return $result;
+    }
+}

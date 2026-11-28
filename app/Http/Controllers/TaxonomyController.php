@@ -114,13 +114,32 @@ class TaxonomyController extends Controller
                 })
                 ->removeColumn('id')
                 ->removeColumn('parent_id')
+                ->addColumn('offline_meta', fn ($row) => $category_type === 'product' ? base64_encode(json_encode(
+                    \App\Services\OfflineCategories::record(Category::findOrFail($row->id)), JSON_THROW_ON_ERROR)) : null)
                 ->rawColumns(['action'])
                 ->make(true);
         }
 
         $module_category_data = $this->moduleUtil->getTaxonomyData($category_type);
-
-        return view('taxonomy.index')->with(compact('module_category_data', 'module_category_data'));
+        $offline_markup = null;
+        if ($category_type === 'product') {
+            $business_id = request()->session()->get('user.business_id');
+            $parents = Category::where('business_id', $business_id)->where('category_type', 'product')->where('parent_id', 0)->get();
+            $permitted = auth()->user()->permitted_locations();
+            $business_locations = BusinessLocation::where('business_id', $business_id)->Active()->when($permitted !== 'all', fn ($q) => $q->whereIn('id', $permitted))
+                ->orderBy('name')->get(['id', 'name', 'location_id'])->mapWithKeys(fn ($row) => [$row->id => $row->name.(!empty($row->location_id) ? ' ('.$row->location_id.')' : '')]);
+            // The original modal structures are embedded as non-visible data; no additional read requests are scheduled.
+            $parent_categories = [0 => ''];
+            $category = new Category(['name' => '', 'short_code' => '', 'description' => '', 'parent_id' => 0, 'business_location' => [], 'icon' => 'OFFLINE_ICON']); $category->id = 0;
+            $offline_markup = ['create' => view('taxonomy.create', compact('parent_categories', 'module_category_data', 'category_type', 'business_locations'))->render(),
+                'edit' => view('taxonomy.edit', compact('category', 'parent_categories', 'module_category_data', 'business_locations') + ['is_parent' => true, 'selected_parent' => null])->render(),
+                'actions' => view('taxonomy.partials.offline_actions', ['id' => 'OFFLINE_ID'])->render(),
+                'parents' => $parents->map(fn ($row) => \App\Services\OfflineCategories::record($row))->values()->all(),
+                'locations' => $business_locations, 'single_location' => Category::singleBusinessLocationIdsOrEmpty($business_id),
+                'permissions' => ['create' => auth()->user()->can('category.create'), 'update' => auth()->user()->can('category.update'), 'delete' => auth()->user()->can('category.delete')]];
+            foreach (['create', 'edit'] as $key) $offline_markup[$key] = preg_replace('/(<input\b[^>]*name="_token"[^>]*value=")[^"]*(")/i', '$1$2', $offline_markup[$key]);
+        }
+        return view('taxonomy.index')->with(compact('module_category_data', 'offline_markup'));
     }
 
     /**

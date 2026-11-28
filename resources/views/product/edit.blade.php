@@ -21,6 +21,7 @@
 {!! Form::open(['url' => action([\App\Http\Controllers\ProductController::class, 'update'] , [$product->id] ), 'method' => 'PUT', 'id' => 'product_add_form',
         'class' => 'product_form', 'files' => true ]) !!}
     <input type="hidden" id="product_id" value="{{ $product->id }}">
+    <input type="hidden" id="offline_product_version" value="{{ $product->exists ? \App\Services\OfflineCatalogue::productVersion($product) : '' }}">
 
     @component('components.widget', ['class' => 'box-primary'])
         <div class="row">
@@ -374,7 +375,9 @@
               </div>
             </div>
 
-            <div class="form-group col-sm-12" id="product_form_part"></div>
+            <div class="form-group col-sm-12" id="product_form_part">@if($product->type === 'single')
+                @include('product.partials.edit_single_product_form_part', ['product_deatails' => $product->exists ? $product->product_variations()->with('variations.media')->first() : $product, 'action' => 'edit'])
+            @endif</div>
             <input type="hidden" id="variation_counter" value="0">
             <input type="hidden" id="default_profit_percent" value="{{ $default_profit_percent }}">
             </div>

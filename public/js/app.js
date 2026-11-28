@@ -2599,6 +2599,11 @@ function get_sub_units() {
 }
 
 function show_product_type_form() {
+    // Single-product edits already contain the original price form in their HTML.
+    if ($('#type').attr('data-action') === 'edit' && $('#product_form_part [name="single_variation_id"]').length) {
+        toggle_dsp_input();
+        return;
+    }
 
     //Disable Stock management & Woocommmerce sync if type combo
     if ($('#type').val() == 'combo') {

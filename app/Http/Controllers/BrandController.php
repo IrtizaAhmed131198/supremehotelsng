@@ -54,11 +54,20 @@ class BrandController extends Controller
                     @endcan'
                 )
                 ->removeColumn('id')
+                ->addColumn('offline_meta', fn ($row) => base64_encode(json_encode(
+                    \App\Services\OfflineBrands::record(Brands::findOrFail($row->id)), JSON_THROW_ON_ERROR)))
                 ->rawColumns([2])
                 ->make(false);
         }
 
-        return view('brand.index');
+        $brand = new Brands(['name' => '', 'description' => '', 'use_for_repair' => false]); $brand->id = 0;
+        $is_repair_installed = $this->moduleUtil->isModuleInstalled('Repair');
+        $offline_markup = ['create' => view('brand.create', ['quick_add' => false, 'is_repair_installed' => $is_repair_installed])->render(),
+            'edit' => view('brand.edit', compact('brand', 'is_repair_installed'))->render(),
+            'actions' => view('brand.partials.offline_actions', ['id' => 'OFFLINE_ID'])->render(), 'repair' => $is_repair_installed,
+            'permissions' => ['create' => auth()->user()->can('brand.create'), 'update' => auth()->user()->can('brand.update'), 'delete' => auth()->user()->can('brand.delete')]];
+        foreach (['create', 'edit'] as $key) $offline_markup[$key] = preg_replace('/(<input\b[^>]*name="_token"[^>]*value=")[^"]*(")/i', '$1$2', $offline_markup[$key]);
+        return view('brand.index', compact('offline_markup'));
     }
 
     /**

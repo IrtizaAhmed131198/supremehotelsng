@@ -14,6 +14,13 @@ class Product extends Model
     protected $guarded = ['id'];
 
     protected $appends = ['image_url'];
+    protected $hidden = ['offlineSnapshot'];
+
+    // Batch-load the complete snapshot for offline operation fingerprints on normal list responses.
+    public function offlineSnapshot()
+    {
+        return $this->hasOne(self::class, 'id', 'id')->with(['variations', 'product_locations']);
+    }
 
     /**
      * The attributes that should be cast to native types.

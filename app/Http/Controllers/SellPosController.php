@@ -492,6 +492,7 @@ class SellPosController extends Controller
                 $input['document'] = $this->transactionUtil->uploadFile($request, 'sell_document', 'documents');
 
                 $transaction = $this->transactionUtil->createSellTransaction($business_id, $input, $invoice_total, $user_id);
+                if ($request->attributes->get('offline_pos_sync')) $request->attributes->set('offline_pos_transaction_id', $transaction->id);
 
                 // Upload Shipping documents
                 Media::uploadMedia($business_id, $transaction, $request, 'shipping_documents', false, 'shipping_document');
@@ -594,7 +595,8 @@ class SellPosController extends Controller
                     $this->transactionUtil->mapPurchaseSell($business, $transaction->sell_lines, 'purchase');
 
                     // Auto send notification
-                    $whatsapp_link = $this->notificationUtil->autoSendNotification($business_id, 'new_sale', $transaction, $transaction->contact);
+                    if ($request->attributes->get('offline_pos_sync')) DB::afterCommit(fn () => $this->notificationUtil->autoSendNotification($business_id, 'new_sale', $transaction, $transaction->contact));
+                    else $whatsapp_link = $this->notificationUtil->autoSendNotification($business_id, 'new_sale', $transaction, $transaction->contact);
                 }
 
                 if (!empty($transaction->sales_order_ids)) {
@@ -609,6 +611,10 @@ class SellPosController extends Controller
 
                 DB::commit();
 
+                if ($request->attributes->get('offline_pos_sync')) {
+                    DB::afterCommit(fn () => SellCreatedOrModified::dispatch($transaction));
+                    return ['success' => 1, 'receipt' => ['is_enabled' => false]];
+                }
                 SellCreatedOrModified::dispatch($transaction);
 
                 if ($request->input('is_save_and_print') == 1) {
@@ -659,6 +665,7 @@ class SellPosController extends Controller
             }
         } catch (\Exception $e) {
             DB::rollBack();
+            if ($request->attributes->get('offline_pos_sync')) throw $e;
             \Log::emergency('File:' . $e->getFile() . 'Line:' . $e->getLine() . 'Message:' . $e->getMessage());
             $msg = trans('messages.something_went_wrong');
 
@@ -927,6 +934,7 @@ class SellPosController extends Controller
             foreach ($sell_details as $key => $value) {
                 $variation = Variation::with('media')->findOrFail($value->variation_id);
                 $sell_details[$key]->media = $variation->media;
+                $sell_details[$key]->offline_pos_meta = \App\Services\OfflinePosData::selectedProduct(auth()->user(), $value->variation_id, $location_id);
 
                 // If modifier or combo sell line then unset
                 if (!empty($sell_details[$key]->parent_sell_line_id)) {
@@ -1454,7 +1462,8 @@ class SellPosController extends Controller
                     $this->transactionUtil->adjustMappingPurchaseSell($status_before, $transaction, $business, $deleted_lines);
 
                     // Auto send notification
-                    $whatsapp_link = $this->notificationUtil->autoSendNotification($business_id, 'new_sale', $transaction, $transaction->contact);
+                    if ($request->attributes->get('offline_pos_sync')) DB::afterCommit(fn () => $this->notificationUtil->autoSendNotification($business_id, 'new_sale', $transaction, $transaction->contact));
+                    else $whatsapp_link = $this->notificationUtil->autoSendNotification($business_id, 'new_sale', $transaction, $transaction->contact);
                 }
 
                 $log_properties = [];
@@ -1472,9 +1481,11 @@ class SellPosController extends Controller
 
                 $this->transactionUtil->activityLog($transaction, 'edited', $transaction_before);
 
-                SellCreatedOrModified::dispatch($transaction);
+                if ($request->attributes->get('offline_pos_sync')) DB::afterCommit(fn () => SellCreatedOrModified::dispatch($transaction));
+                else SellCreatedOrModified::dispatch($transaction);
 
                 DB::commit();
+                if ($request->attributes->get('offline_pos_sync')) return ['success' => 1, 'receipt' => ['is_enabled' => false]];
 
                 if ($request->input('is_save_and_print') == 1) {
                     $url = $this->transactionUtil->getInvoiceUrl($id, $business_id);
@@ -1538,6 +1549,7 @@ class SellPosController extends Controller
         } catch (\Exception $e) {
             DB::rollBack();
             \Log::emergency('File:' . $e->getFile() . 'Line:' . $e->getLine() . 'Message:' . $e->getMessage());
+            if ($request->attributes->get('offline_pos_sync')) throw $e;
             $output = [
                 'success' => 0,
                 'msg' => __('messages.something_went_wrong'),
@@ -1635,6 +1647,7 @@ class SellPosController extends Controller
                 DB::commit();
             } catch (\Exception $e) {
                 DB::rollBack();
+                if (request()->attributes->get('offline_pos_sync')) throw $e;
                 \Log::emergency('File:' . $e->getFile() . 'Line:' . $e->getLine() . 'Message:' . $e->getMessage());
 
                 $output['success'] = false;
@@ -1866,8 +1879,11 @@ class SellPosController extends Controller
                 $edit_price = auth()->user()->can('edit_product_price_from_pos_screen');
             }
 
+            $offline_pos_meta = !$is_direct_sell && !request()->attributes->get('offline_template')
+                ? \App\Services\OfflinePosData::selectedProduct(auth()->user(), $variation_id, $location_id) : null;
+            if ($offline_pos_meta) $output['offline_meta'] = $offline_pos_meta;
             $output['html_content'] = view('sale_pos.product_row')
-                ->with(compact('product', 'row_count', 'tax_dropdown', 'enabled_modules', 'pos_settings', 'sub_units', 'discount', 'waiters', 'edit_discount', 'edit_price', 'purchase_line_id', 'warranties', 'quantity', 'is_direct_sell', 'so_line', 'is_sales_order', 'last_sell_line'))
+                ->with(compact('product', 'row_count', 'tax_dropdown', 'enabled_modules', 'pos_settings', 'sub_units', 'discount', 'waiters', 'edit_discount', 'edit_price', 'purchase_line_id', 'warranties', 'quantity', 'is_direct_sell', 'so_line', 'is_sales_order', 'last_sell_line', 'offline_pos_meta'))
                 ->render();
         }
 

@@ -54,6 +54,7 @@ class InventoryRequestController extends Controller
                     'inventory_requests.created_at',
                     DB::raw("CONCAT(COALESCE(u.surname, ''), ' ', COALESCE(u.first_name, ''), ' ', COALESCE(u.last_name, '')) as requested_by")
                 ]);
+            \App\Services\OfflineInventoryRequests::scope($inventory_requests, auth()->user());
 
             if (!empty(request()->start_date) && !empty(request()->end_date)) {
                 $start = request()->start_date;
@@ -162,6 +163,7 @@ class InventoryRequestController extends Controller
                     }
                     return !empty($row->rejection_reason) ? e($row->rejection_reason) : '-';
                 })
+                ->addColumn('offline_meta', fn ($row) => base64_encode(json_encode(\App\Services\OfflineInventoryRequests::record(InventoryRequest::findOrFail($row->id)), JSON_THROW_ON_ERROR)))
                 ->editColumn('created_at', '{{@format_datetime($created_at)}}')
                 ->rawColumns(['action', 'status', 'products', 'qty_requested', 'qty_approved', 'rejection_reason'])
                 ->make(true);
@@ -190,7 +192,7 @@ class InventoryRequestController extends Controller
         if (request()->ajax()) {
             $inventory_requests = InventoryRequest::where('inventory_requests.business_id', $business_id)
                 ->where('inventory_requests.destination_location_id', $location_id)
-                ->whereIn('inventory_requests.status', ['Approved', 'Completed'])
+                ->whereIn('inventory_requests.status', ['Approved', 'Partially Approved'])
                 ->with(['lines.product', 'lines.variation'])
                 ->join('business_locations as sl', 'inventory_requests.source_location_id', '=', 'sl.id')
                 ->join('users as u', 'inventory_requests.requested_by', '=', 'u.id')
@@ -271,6 +273,8 @@ class InventoryRequestController extends Controller
 
     public function store(Request $request)
     {
+        abort_unless(auth()->user()->can('inventory_request.create'), 403, 'Unauthorized action.');
+        $request->merge(app(\App\Services\OfflineInventoryRequests::class)->validateDraft(auth()->user(), $request->only(['source_location_id', 'destination_location_id', 'notes', 'products'])));
         try {
             $business_id = $request->session()->get('user.business_id');
 
@@ -359,7 +363,8 @@ class InventoryRequestController extends Controller
 
     public function show($id)
     {
-        $inventoryRequest = InventoryRequest::with(['lines.product', 'lines.variation', 'sourceLocation', 'destinationLocation', 'requestedBy'])->findOrFail($id);
+        $inventoryRequest = $this->offlineTemplate($id) ?? \App\Services\OfflineInventoryRequests::scope(InventoryRequest::with(['lines.product', 'lines.variation', 'sourceLocation', 'destinationLocation', 'requestedBy']), auth()->user())->findOrFail($id);
+        abort_unless(auth()->user()->can('inventory_request.view'), 403);
         return view('inventory_requests.show', compact('inventoryRequest'));
     }
 
@@ -368,8 +373,29 @@ class InventoryRequestController extends Controller
         if (!auth()->user()->can('inventory_request.approve')) {
             abort(403, 'Unauthorized action.');
         }
-        $inventoryRequest = InventoryRequest::with(['lines.product', 'lines.variation'])->findOrFail($id);
+        $inventoryRequest = $this->offlineTemplate($id) ?? \App\Services\OfflineInventoryRequests::scope(InventoryRequest::with(['lines.product', 'lines.variation']), auth()->user())->findOrFail($id);
+        if ($inventoryRequest->exists) app(\App\Services\OfflineInventoryRequests::class)->authorize(auth()->user(), 'approve', $inventoryRequest);
         return view('inventory_requests.edit', compact('inventoryRequest'));
+    }
+
+    private function offlineTemplate($id): ?InventoryRequest
+    {
+        if ($id !== 0 || request()->attributes->get('offline_template') !== true) return null;
+        $record = new InventoryRequest(['business_id' => auth()->user()->business_id, 'request_number' => '__IR_NUMBER__', 'status' => '__IR_STATUS__', 'notes' => '__IR_NOTES__', 'rejection_reason' => '__IR_REASON__']); $record->id = 0;
+        $record->setRelation('lines', collect());
+        $record->setRelation('sourceLocation', new BusinessLocation(['name' => '__IR_SOURCE__'])); $record->setRelation('destinationLocation', new BusinessLocation(['name' => '__IR_DEST__']));
+        $record->setRelation('requestedBy', new User(['first_name' => '__IR_REQUESTER__'])); return $record;
+    }
+
+    public function update(Request $request, $id) { return $this->mutatePending($request, $id, 'update'); }
+    public function destroy(Request $request, $id) { return $this->mutatePending($request, $id, 'delete'); }
+    private function mutatePending(Request $request, $id, string $action)
+    {
+        $request->validate(['version' => 'sometimes|string|size:64']);
+        $record = InventoryRequest::where('business_id', auth()->user()->business_id)->findOrFail($id);
+        $version = $request->input('version', \App\Services\OfflineInventoryRequests::record($record)['version']);
+        return response()->json(app(\App\Services\OfflineInventoryRequests::class)->synchronize(auth()->user(), ['operationId' => (string) \Illuminate\Support\Str::uuid(),
+            'type' => 'inventory.'.$action, 'targetId' => (int) $id, 'version' => $version, 'form' => $request->only(['source_location_id', 'destination_location_id', 'notes', 'products'])]));
     }
 
     public function approve(Request $request, $id)
@@ -379,14 +405,18 @@ class InventoryRequestController extends Controller
         }
         try {
             DB::beginTransaction();
-            $inventoryRequest = InventoryRequest::findOrFail($id);
+            $inventoryRequest = InventoryRequest::where('business_id', auth()->user()->business_id)->lockForUpdate()->findOrFail($id);
+            app(\App\Services\OfflineInventoryRequests::class)->authorize(auth()->user(), 'approve', $inventoryRequest);
+            abort_unless($inventoryRequest->status === 'Pending Approval', 409, 'This request has already been reviewed.');
             
             $approved_lines = $request->input('approved_lines');
             $status = $request->input('status'); // 'Approved', 'Partially Approved', 'Rejected'
             
             if ($status != 'Rejected') {
                 foreach ($approved_lines as $line_id => $qty) {
+                    abort_unless(is_numeric($qty) && $qty >= 0 && $inventoryRequest->lines()->whereKey($line_id)->where('quantity_requested', '>=', $qty)->exists(), 422, 'Invalid request line or approved quantity.');
                     InventoryRequestLine::where('id', $line_id)
+                        ->where('inventory_request_id', $inventoryRequest->id)
                         ->update(['quantity_approved' => $qty]);
                 }
             } else {
@@ -419,8 +449,22 @@ class InventoryRequestController extends Controller
         }
         try {
             DB::beginTransaction();
-            $inventoryRequest = InventoryRequest::with(['lines'])->findOrFail($id);
+            \App\Business::whereKey(auth()->user()->business_id)->lockForUpdate()->firstOrFail();
+            $inventoryRequest = InventoryRequest::where('business_id', auth()->user()->business_id)->lockForUpdate()->with(['lines'])->findOrFail($id);
+            app(\App\Services\OfflineInventoryRequests::class)->authorize(auth()->user(), 'accept', $inventoryRequest);
+            abort_unless(in_array($inventoryRequest->status, ['Approved', 'Partially Approved'], true), 409, 'This request is not awaiting acceptance.');
             $business_id = $inventoryRequest->business_id;
+            abort_if((int) $inventoryRequest->source_location_id === (int) $inventoryRequest->destination_location_id, 422, 'Source and destination must be different.');
+            abort_if(Transaction::where('business_id', $business_id)->where('ref_no', 'REQ-TR-'.$inventoryRequest->id)->exists(), 409, 'This stock transfer already exists.');
+            $positive = false;
+            foreach ($inventoryRequest->lines->sortBy('variation_id') as $line) {
+                abort_unless(is_numeric($line->quantity_approved) && $line->quantity_approved >= 0 && $line->quantity_approved <= $line->quantity_requested, 422, 'Invalid approved quantity.');
+                if ($line->quantity_approved <= 0) continue; $positive = true;
+                abort_unless(Product::where('business_id', $business_id)->whereKey($line->product_id)->exists() && Variation::where('product_id', $line->product_id)->whereKey($line->variation_id)->exists(), 422);
+                $stock = \App\VariationLocationDetails::where('variation_id', $line->variation_id)->where('location_id', $inventoryRequest->source_location_id)->lockForUpdate()->first();
+                abort_unless($stock && (float) $stock->qty_available >= (float) $line->quantity_approved, 422, 'Source stock has changed. Refresh and review this request.');
+            }
+            abort_unless($positive, 422, 'No positive approved quantities are available to transfer.');
 
             // Mark as accepted
             $inventoryRequest->status = 'Completed';
@@ -515,6 +559,7 @@ class InventoryRequestController extends Controller
             return ['success' => 1, 'msg' => __('Stock accepted and transferred successfully')];
         } catch (\Exception $e) {
             DB::rollBack();
+            if ($request->attributes->get('offline_inventory_sync')) throw $e;
             \Log::emergency("File:" . $e->getFile(). "Line:" . $e->getLine(). "Message:" . $e->getMessage());
             return ['success' => 0, 'msg' => __('messages.something_went_wrong')];
         }
@@ -526,7 +571,12 @@ class InventoryRequestController extends Controller
      * @param \App\InventoryRequest $inventoryRequest
      * @param string $action ('created', 'approved', 'partially_approved', 'rejected', 'completed')
      */
-    private function notifyInventoryRequestUsers($inventoryRequest, $action)
+    public function notifyInventoryRequestUsers($inventoryRequest, $action)
+    {
+        if (DB::transactionLevel() > 0) { DB::afterCommit(fn () => $this->deliverInventoryRequestNotification($inventoryRequest, $action)); return; }
+        $this->deliverInventoryRequestNotification($inventoryRequest, $action);
+    }
+    private function deliverInventoryRequestNotification($inventoryRequest, $action)
     {
         try {
             $currentUser = auth()->user();

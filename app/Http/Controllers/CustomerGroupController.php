@@ -55,11 +55,19 @@ class CustomerGroupController extends Controller
                     ->editColumn('amount', '@if($price_calculation_type=="percentage") {{$amount}} @else -- @endif ')
                     ->removeColumn('id')
                     ->removeColumn('price_calculation_type')
+                    ->addColumn('offline_meta', fn ($row) => base64_encode(json_encode(\App\Services\OfflineParties::groupRecord(CustomerGroup::findOrFail($row->id)), JSON_THROW_ON_ERROR)))
                     ->rawColumns([3])
                     ->make(false);
         }
 
-        return view('customer_group.index');
+        $business_id = request()->session()->get('user.business_id'); $price_groups = SellingPriceGroup::forDropdown($business_id, false);
+        $customer_group = new CustomerGroup(['name' => '', 'amount' => 0, 'price_calculation_type' => 'percentage']); $customer_group->id = 0;
+        $offline_directory = ['module' => 'customerGroup', 'kind' => 'group', 'table' => 'customer_groups_table', 'modal' => '.customer_groups_modal',
+            'create' => view('customer_group.create', compact('price_groups'))->render(), 'edit' => view('customer_group.edit', compact('customer_group', 'price_groups'))->render(),
+            'actions' => view('customer_group.partials.offline_actions', ['id' => 'OFFLINE_ID'])->render(), 'price_groups' => $price_groups,
+            'permissions' => ['create' => auth()->user()->can('customer.create'), 'update' => auth()->user()->can('customer.update'), 'delete' => auth()->user()->can('customer.delete')]];
+        foreach (['create', 'edit'] as $key) $offline_directory[$key] = preg_replace('/(<input\b[^>]*name="_token"[^>]*value=")[^"]*(")/i', '$1$2', $offline_directory[$key]);
+        return view('customer_group.index', compact('offline_directory'));
     }
 
     /**

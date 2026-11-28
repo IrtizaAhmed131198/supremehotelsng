@@ -339,45 +339,10 @@
         try {
             var url = $quickForm.attr('action');
             
-            // Get form data as object
-            var formDataObj = {};
-            var formDataArray = $quickForm.serializeArray();
-            
-            console.log('Raw form data array:', formDataArray);
-            
-            formDataArray.forEach(function(item) {
-                if (item.name.endsWith('[]')) {
-                    // Handle array fields like product_locations[]
-                    var key = item.name;
-                    if (!formDataObj[key]) {
-                        formDataObj[key] = [];
-                    }
-                    formDataObj[key].push(item.value);
-                } else {
-                    formDataObj[item.name] = item.value;
-                }
-            });
-
-            console.log('📦 Processed form data:', formDataObj);
-
-            // Double check we have required fields
-            if (!formDataObj.name || formDataObj.name.trim() === '') {
-                throw new Error('Product name is missing from form data');
+            if (!window.offlineProducts || typeof window.offlineProducts.queueQuickForm !== 'function') {
+                throw new Error('Offline product support is unavailable. Reload the application online first.');
             }
-
-            // Check if syncManager exists
-            if (typeof syncManager === 'undefined' || !syncManager) {
-                throw new Error('Sync manager not available');
-            }
-
-            // Queue the request
-            var queueId = await syncManager.queueRequest(url, 'POST', formDataObj, {
-                type: 'quick_product',
-                productName: formDataObj.name || 'Unknown Product'
-            });
-
-            console.log('✅ Queued with ID:', queueId);
-
+            await window.offlineProducts.queueQuickForm($quickForm[0]);
             // Success - close modal and reset
             $('.quick_add_product_modal').modal('hide');
             

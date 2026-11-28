@@ -2,6 +2,7 @@
 @section('title', 'Brands')
 
 @section('content')
+    <script type="application/json" id="offline_brand_markup">{!! json_encode($offline_markup, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!}</script>
 
     <!-- Content Header (Page header) -->
     <section class="content-header">

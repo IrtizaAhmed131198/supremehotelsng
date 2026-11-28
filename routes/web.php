@@ -75,6 +75,42 @@ use Illuminate\Support\Facades\Route;
 
 include_once 'install_r.php';
 
+Route::get('/offline/session', [\App\Http\Controllers\OfflineController::class, 'session'])
+    ->middleware(['auth'])->name('offline.session');
+Route::get('/offline/workspace/templates', [\App\Http\Controllers\OfflineWorkspaceController::class, 'templates'])->middleware(['auth', 'SetSessionData', 'throttle:12,1']);
+Route::post('/offline/inventory-requests/sync', [\App\Http\Controllers\OfflineInventoryRequestsController::class, 'synchronize'])->middleware(['auth', 'SetSessionData', 'throttle:120,1']);
+Route::post('/offline/pos/sync', [\App\Http\Controllers\OfflinePosController::class, 'synchronize'])->middleware(['auth', 'SetSessionData', 'throttle:120,1']);
+Route::post('/offline/pos/actions/sync', [\App\Http\Controllers\OfflinePosActionsController::class, 'synchronize'])->middleware(['auth', 'SetSessionData', 'throttle:120,1']);
+Route::post('/offline/pos/expenses/sync', [\App\Http\Controllers\OfflinePosExpensesController::class, 'synchronize'])->middleware(['auth', 'SetSessionData', 'throttle:120,1']);
+Route::post('/offline/pos/register/close', [\App\Http\Controllers\OfflinePosExpensesController::class, 'closeRegister'])->middleware(['auth', 'SetSessionData', 'throttle:120,1']);
+Route::post('/offline/workspace/state', [\App\Http\Controllers\OfflineWorkspaceController::class, 'state'])->middleware(['auth', 'SetSessionData', 'throttle:12,1']);
+
+Route::middleware(['auth', 'SetSessionData', 'throttle:180,1'])->prefix('offline/dashboard')->group(function () {
+    Route::get('/totals', [\App\Http\Controllers\OfflineDashboardController::class, 'totals']);
+});
+
+Route::middleware(['auth', 'throttle:120,1'])->prefix('offline/catalogue')->group(function () {
+    Route::get('/references', [\App\Http\Controllers\OfflineCatalogueController::class, 'references']);
+    Route::get('/{kind}', [\App\Http\Controllers\OfflineCatalogueController::class, 'download'])->where('kind', 'products|contacts');
+    Route::post('/sync', [\App\Http\Controllers\OfflineCatalogueController::class, 'synchronize']);
+});
+Route::post('/offline/users/sync', [\App\Http\Controllers\OfflineUsersController::class, 'synchronize'])
+    ->middleware(['auth', 'SetSessionData', 'throttle:120,1']);
+Route::post('/offline/variation-templates/sync', [\App\Http\Controllers\OfflineVariationsController::class, 'synchronize'])
+    ->middleware(['auth', 'SetSessionData', 'throttle:120,1']);
+Route::post('/offline/selling-price-group/sync', [\App\Http\Controllers\OfflinePriceGroupsController::class, 'synchronize'])
+    ->middleware(['auth', 'SetSessionData', 'throttle:120,1']);
+Route::post('/offline/units/sync', [\App\Http\Controllers\OfflineUnitsController::class, 'synchronize'])
+    ->middleware(['auth', 'SetSessionData', 'throttle:120,1']);
+Route::post('/offline/categories/sync', [\App\Http\Controllers\OfflineCategoriesController::class, 'synchronize'])
+    ->middleware(['auth', 'SetSessionData', 'throttle:120,1']);
+Route::post('/offline/brands/sync', [\App\Http\Controllers\OfflineBrandsController::class, 'synchronize'])
+    ->middleware(['auth', 'SetSessionData', 'throttle:120,1']);
+Route::post('/offline/warranties/sync', [\App\Http\Controllers\OfflineWarrantiesController::class, 'synchronize'])
+    ->middleware(['auth', 'SetSessionData', 'throttle:120,1']);
+Route::post('/offline/parties/sync', [\App\Http\Controllers\OfflinePartiesController::class, 'synchronize'])
+    ->middleware(['auth', 'SetSessionData', 'throttle:120,1']);
+
 Route::get('/pwa-manifest.webmanifest', [\App\Http\Controllers\PwaController::class, 'manifest'])->name('laravelpwa.manifest');
 Route::get('/pwa-manifest', [\App\Http\Controllers\PwaController::class, 'manifest']);
 

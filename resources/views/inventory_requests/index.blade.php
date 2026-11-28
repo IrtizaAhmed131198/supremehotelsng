@@ -2,6 +2,7 @@
 @section('title', __('Inventory Requests'))
 
 @section('content')
+    @include('inventory_requests.partials.offline')
 
     <!-- Content Header (Page header) -->
     <section class="content-header">

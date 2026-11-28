@@ -1,0 +1,227 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const root = path.join(__dirname, '../../public/');
+
+function setup() {
+    const events = {};
+    const records = new Map();
+    const cacheMaps = new Map();
+    const state = { userId: '11', businessId: '1', scope: 'owner-1', locked: false, offline: false, status: 200, serverUser: '11' };
+    const context = {
+        URL, Response, AbortController, setTimeout, clearTimeout,
+        location: new URL('http://localhost/sub/serviceworker.js'),
+        addEventListener: (name, handler) => { events[name] = handler; },
+        clients: { claim: async () => {} }, skipWaiting: async () => {},
+        offlineStore: {
+            async identity() { if (state.locked) throw new Error('Locked'); return { scope: state.scope, userId: state.userId, businessId: state.businessId }; },
+            async put(collection, key, data, location, owner) {
+                if (state.locked || state.scope !== owner) throw new Error('Changed account');
+                records.set(JSON.stringify([owner, collection, key]), { data });
+            },
+            async get(collection, key) { if (state.locked) throw new Error('Locked');
+                if (['product-deletions', 'user-deletions'].includes(collection) && state.deleted) return { data: { id: Number(key) } };
+                return records.get(JSON.stringify([state.scope, collection, key])); },
+            async list(collection) { if (state.locked) throw new Error('Locked'); return [...records.entries()].filter(([key]) => { const parts = JSON.parse(key); return parts[0] === state.scope && parts[1] === collection; }).map(([key, row]) => ({ ...row, key: JSON.parse(key)[2] })); },
+            async pending() { if (state.locked) throw new Error('Locked'); return state.queue || []; },
+            async lock() { state.locked = true; }
+        },
+        caches: {
+            async open(name) {
+                if (!cacheMaps.has(name)) cacheMaps.set(name, new Map());
+                const cache = cacheMaps.get(name);
+                return { match: async key => cache.get(typeof key === 'string' ? key : key.url)?.clone(),
+                    put: async (key, response) => cache.set(typeof key === 'string' ? key : key.url, response.clone()), addAll: async () => {} };
+            },
+            keys: async () => [...cacheMaps.keys()], delete: async name => cacheMaps.delete(name)
+        },
+        fetch: async request => {
+            if (state.offline) throw new Error('Disconnected');
+            return new Response('<html><body>Original form and table<input name="_token" value="secret-token"><script src="js/vendor.js"></script></body></html>',
+                { status: state.status, headers: { 'Content-Type': 'text/html', 'X-Offline-User': state.serverUser, 'X-Offline-Business': '1' } });
+        }
+    };
+    context.self = context;
+    const sandbox = vm.createContext(context);
+    context.importScripts = url => { for (const file of ['offline-dashboard-policy.js', 'offline-workspace-render.js', 'offline-inventory-data.js', 'offline-pos-data.js']) if (url.endsWith(file)) vm.runInContext(fs.readFileSync(path.join(root, 'js', file), 'utf8'), sandbox); };
+    vm.runInContext(fs.readFileSync(path.join(root, 'serviceworker.js'), 'utf8'), sandbox);
+    async function navigate(route) {
+        let response; const work = [];
+        events.fetch({ request: { method: 'GET', mode: 'navigate', url: 'http://localhost/sub/' + route },
+            respondWith: value => { response = value; }, waitUntil: value => { work.push(value); } });
+        const result = response === undefined ? await context.fetch({ url: 'http://localhost/sub/' + route }) : await response;
+        await Promise.all(work); return result;
+    }
+    return { state, navigate, records };
+}
+
+test('POS opens prepared original pages and queued local edits without visiting each sale online', async () => {
+    const s = setup(), html = '<html><body><form action="/pos" id="add_pos_sell_form"><input name="status" value="draft"><input name="payment[0][card_number]" value="private-pan">Original POS layout</form></body></html>';
+    const bundle = { pages: { pos: '<html>Original sale list</html>', 'pos/create': html }, pos: { permissions: { view: true, create: true, update: true }, allowedLocations: [1] } };
+    s.records.set(JSON.stringify(['owner-1', 'workspace', 'templates']), { data: bundle }); s.state.offline = true;
+    assert.match(await (await s.navigate('pos')).text(), /Original sale list/);
+    const id = 'local-12345678-1234-1234-1234-123456789abc'; s.state.queue = [{ id: 'queued', type: 'pos.create', payload: { entityId: id, form: { status: 'final', location_id: 1 }, display: {}, editHtml: html } }];
+    let response = await s.navigate('pos/' + id + '/edit'); assert.equal(response.status, 200); const edit = await response.text();
+    assert.match(edit, /id="edit_pos_sell_form"/); assert.match(edit, /Original POS layout/); assert.match(edit, /value="final"/); assert.doesNotMatch(edit, /private-pan/);
+    bundle.pos.permissions.update = false; assert.equal((await s.navigate('pos/' + id + '/edit')).status, 403); bundle.pos.permissions.update = true;
+    bundle.pos.allowedLocations = [2]; assert.equal((await s.navigate('pos/' + id + '/edit')).status, 403);
+    s.state.scope = 'another-user'; assert.equal((await s.navigate('pos/' + id + '/edit')).status, 503);
+});
+
+test('previously opened product pages reopen with their original form/table and scripts', async () => {
+    const state = setup();
+    await state.navigate('products'); await state.navigate('products/create'); await state.navigate('products/42/edit');
+    state.state.offline = true;
+    for (const route of ['products', 'products/create', 'products/42/edit']) {
+        const response = await state.navigate(route); const html = await response.text();
+        assert.equal(response.headers.get('X-Offline-Products'), 'snapshot');
+        assert.match(html, /Original form and table/); assert.match(html, /js\/vendor.js/);
+        assert.doesNotMatch(html, /secret-token|offline-products-panel/);
+    }
+});
+
+test('contact and customer-group lists reload original pages offline and keep customer/supplier snapshots separate', async () => {
+    const s = setup(); for (const route of ['contacts?type=customer', 'contacts?type=supplier', 'customer-group']) await s.navigate(route);
+    s.state.offline = true;
+    for (const route of ['contacts?type=customer', 'contacts?type=supplier', 'customer-group']) {
+        const response = await s.navigate(route); assert.equal(response.headers.get('X-Offline-Directory'), 'snapshot');
+        const html = await response.text(); assert.match(html, /Original form and table/); assert.doesNotMatch(html, /secret-token/);
+    }
+    s.state.scope = 'different-user'; assert.equal((await s.navigate('contacts?type=customer')).status, 503);
+});
+
+test('a reusable bundle opens unvisited modules and renders any downloaded user edit without per-record pages', async () => {
+    const s = setup();
+    const bundle = { pages: { 'customer-group': '<html>Original group page</html>', 'users/__record__/edit': '<html><form action="/users/0"><input name="first_name" value=""><input id="offline_user_version" value=""></form></html>' }, settings: {} };
+    s.records.set(JSON.stringify(['owner-1', 'workspace', 'templates']), { data: bundle });
+    s.records.set(JSON.stringify(['owner-1', 'workspace-users', '31']), { data: { id: 31, version: 'a'.repeat(64), form: { first_name: 'Unvisited user' } } });
+    s.state.offline = true;
+    const response = await s.navigate('customer-group'); assert.equal(response.headers.get('X-Offline-Workspace'), 'template'); assert.match(await response.text(), /Original group page/);
+    const html = await (await s.navigate('users/31/edit')).text(); assert.match(html, /Unvisited user/); assert.match(html, /users\/31/);
+    assert.equal((await s.navigate('users/99/edit')).status, 503);
+    s.state.scope = 'different-account'; assert.equal((await s.navigate('customer-group')).status, 503);
+});
+
+test('Inventory Requests uses reusable detail/review templates for downloaded and unsynchronized local requests', async () => {
+    const s = setup(), html = '<html><h1>__IR_NUMBER__</h1><p>__IR_SOURCE__</p><tbody><!-- offline-inventory-lines:start --><!-- offline-inventory-lines:end --></tbody></html>';
+    s.records.set(JSON.stringify(['owner-1', 'workspace', 'templates']), { data: { pages: { 'inventory-requests': '<html>Original list</html>', 'inventory-requests/__record__': html, 'inventory-requests/__record__/edit': html } } });
+    const record = { id: 7, request_number: 'REQ-7', source_name: 'Source', destination_name: 'Destination', status: 'Pending Approval', version: 'a'.repeat(64), lines: [{ id: 8, variation_id: 1, name: 'Tea <pack>', quantity_requested: 4, available_qty: 10 }] };
+    s.records.set(JSON.stringify(['owner-1', 'inventory-records', '7']), { data: { record } }); s.state.offline = true;
+    assert.match(await (await s.navigate('inventory-requests/7')).text(), /Tea &lt;pack&gt;/);
+    assert.match(await (await s.navigate('inventory-requests/7/edit')).text(), /approved_lines\[8\]/);
+    const bundle = s.records.get(JSON.stringify(['owner-1', 'workspace', 'templates'])).data;
+    bundle.permissions = { 'inventory_request.approve': false }; assert.equal((await s.navigate('inventory-requests/7/edit')).status, 403); bundle.permissions = {};
+    const entityId = 'local-12345678-1234-1234-1234-123456789abc';
+    s.state.queue = [{ id: 'operation', type: 'inventory.create', status: 'pending', payload: { entityId, form: { products: [{ product_id: 1, variation_id: 1, quantity: 4 }] }, display: { source_name: 'Source', lines: [{ name: 'Local tea', available_qty: 10 }] } } }];
+    assert.match(await (await s.navigate('inventory-requests/' + entityId)).text(), /Local tea/);
+    s.state.scope = 'different'; assert.equal((await s.navigate('inventory-requests/7')).status, 503);
+});
+test('unopened pages are not replaced with a custom offline screen/template', async () => {
+    const state = setup(); await state.navigate('products'); state.state.offline = true;
+    assert.equal((await state.navigate('products/create')).status, 503);
+    assert.equal((await state.navigate('products/42/edit')).status, 503);
+});
+
+test('confirmed deletions prevent reopening old cached product edit pages', async () => {
+    const state = setup(); await state.navigate('products/42/edit');
+    state.state.deleted = true; state.state.offline = true;
+    assert.equal((await state.navigate('products/42/edit')).status, 503);
+});
+
+test('previously opened Users list, Add, Edit and View pages reopen with their original markup', async () => {
+    const state = setup();
+    for (const route of ['users', 'users/create', 'users/20/edit', 'users/20']) await state.navigate(route);
+    state.state.offline = true;
+    for (const route of ['users', 'users/create', 'users/20/edit', 'users/20']) {
+        const response = await state.navigate(route);
+        assert.equal(response.headers.get('X-Offline-Users'), 'snapshot');
+        const html = await response.text(); assert.match(html, /Original form and table/); assert.doesNotMatch(html, /secret-token/);
+    }
+    state.state.deleted = true;
+    assert.equal((await state.navigate('users/20/edit')).status, 503);
+    state.state.deleted = false; state.state.scope = 'other';
+    assert.equal((await state.navigate('users')).status, 503);
+});
+test('logout, expiry and another account cannot retrieve a saved product page', async () => {
+    const state = setup(); await state.navigate('products'); state.state.offline = true;
+    state.state.scope = 'owner-2'; state.state.userId = '22';
+    assert.equal((await state.navigate('products')).status, 503);
+    state.state.scope = 'owner-1'; state.state.locked = true;
+    assert.equal((await state.navigate('products')).status, 503);
+});
+test('a response for a different authenticated account is never bound to this device scope', async () => {
+    const state = setup(); state.state.serverUser = '22'; await state.navigate('products'); state.state.offline = true;
+    assert.equal((await state.navigate('products')).status, 503);
+});
+test('online authorization denial locks the offline product cache', async () => {
+    const state = setup(); await state.navigate('products'); state.state.status = 403;
+    assert.equal((await state.navigate('products')).status, 403); assert.equal(state.state.locked, true);
+});
+
+test('login uses the normal network response and never shows the dashboard offline fallback', async () => {
+    const state = setup();
+    assert.equal((await state.navigate('login')).status, 200);
+    state.state.status = 500;
+    const failed = await state.navigate('login');
+    assert.equal(failed.status, 500); assert.doesNotMatch(await failed.text(), /You are offline/);
+    state.state.offline = true;
+    await assert.rejects(state.navigate('login'), /Disconnected/);
+});
+
+test('uncached supported pages preserve server errors instead of reporting a network outage', async () => {
+    const state = setup(); state.state.status = 500;
+    const response = await state.navigate('products');
+    assert.equal(response.status, 500); assert.doesNotMatch(await response.text(), /You are offline/);
+});
+
+test('Variation Templates reopens its original page offline and blocks expired or other-account access', async () => {
+    const state = setup(); await state.navigate('variation-templates'); state.state.offline = true;
+    const response = await state.navigate('variation-templates');
+    assert.equal(response.headers.get('X-Offline-Variations'), 'snapshot');
+    assert.match(await response.text(), /Original form and table/);
+    state.state.scope = 'other'; assert.equal((await state.navigate('variation-templates')).status, 503);
+    state.state.scope = 'owner-1'; state.state.locked = true;
+    assert.equal((await state.navigate('variation-templates')).status, 503);
+});
+
+test('Selling Price Group reopens its original page offline within the authorized account scope', async () => {
+    const state = setup(); await state.navigate('selling-price-group'); state.state.offline = true;
+    const response = await state.navigate('selling-price-group');
+    assert.equal(response.headers.get('X-Offline-Price-Groups'), 'snapshot'); assert.match(await response.text(), /Original form and table/);
+    state.state.scope = 'other'; assert.equal((await state.navigate('selling-price-group')).status, 503);
+    state.state.scope = 'owner-1'; state.state.locked = true;
+    assert.equal((await state.navigate('selling-price-group')).status, 503);
+});
+
+test('Units reopens its original page offline within the authorized account scope', async () => {
+    const state = setup(); await state.navigate('units'); state.state.offline = true;
+    const response = await state.navigate('units'); assert.equal(response.headers.get('X-Offline-Units'), 'snapshot');
+    assert.match(await response.text(), /Original form and table/);
+    state.state.scope = 'other'; assert.equal((await state.navigate('units')).status, 503);
+    state.state.scope = 'owner-1'; state.state.locked = true; assert.equal((await state.navigate('units')).status, 503);
+});
+
+test('product Categories preserves its query scope and cached page authorization', async () => {
+    const state = setup(); await state.navigate('taxonomies?type=product'); state.state.offline = true;
+    const response = await state.navigate('taxonomies?type=product'); assert.equal(response.headers.get('X-Offline-Categories'), 'snapshot');
+    assert.match(await response.text(), /Original form and table/);
+    await assert.rejects(state.navigate('taxonomies?type=contact'), /Disconnected/);
+    state.state.scope = 'other'; assert.equal((await state.navigate('taxonomies?type=product')).status, 503);
+    state.state.scope = 'owner-1'; state.state.locked = true; assert.equal((await state.navigate('taxonomies?type=product')).status, 503);
+});
+
+test('Brands reopens the original cached page only for an authorized active scope', async () => {
+    const state = setup(); await state.navigate('brands'); state.state.offline = true;
+    const response = await state.navigate('brands'); assert.equal(response.headers.get('X-Offline-Brands'), 'snapshot'); assert.match(await response.text(), /Original form and table/);
+    state.state.scope = 'other'; assert.equal((await state.navigate('brands')).status, 503);
+    state.state.scope = 'owner-1'; state.state.locked = true; assert.equal((await state.navigate('brands')).status, 503);
+});
+
+test('Warranties reopens the original cached page only for an authorized active scope', async () => {
+    const state = setup(); await state.navigate('warranties'); state.state.offline = true;
+    const response = await state.navigate('warranties'); assert.equal(response.headers.get('X-Offline-Warranties'), 'snapshot'); assert.match(await response.text(), /Original form and table/);
+    state.state.scope = 'other'; assert.equal((await state.navigate('warranties')).status, 503);
+    state.state.scope = 'owner-1'; state.state.locked = true; assert.equal((await state.navigate('warranties')).status, 503);
+});

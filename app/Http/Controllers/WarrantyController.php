@@ -27,6 +27,8 @@ class WarrantyController extends Controller
                     '<button data-href="{{action(\'App\Http\Controllers\WarrantyController@edit\', [$id])}}" class="tw-dw-btn tw-dw-btn-xs tw-dw-btn-outline tw-dw-btn-primary btn-modal" data-container=".view_modal"><i class="glyphicon glyphicon-edit"></i> @lang("messages.edit")</button>'
                  )
                  ->removeColumn('id')
+                 ->addColumn('offline_meta', fn ($row) => base64_encode(json_encode(
+                     \App\Services\OfflineWarranties::record(Warranty::findOrFail($row->id)), JSON_THROW_ON_ERROR)))
                  ->editColumn('duration', function ($row) {
                      return $row->duration.' '.__('lang_v1.'.$row->duration_type);
                  })
@@ -34,7 +36,13 @@ class WarrantyController extends Controller
                  ->make(true);
         }
 
-        return view('warranties.index');
+        $warranty = new Warranty(['name' => '', 'description' => '', 'duration' => 1, 'duration_type' => 'days']); $warranty->id = 0;
+        $offline_markup = ['create' => view('warranties.create')->render(), 'edit' => view('warranties.edit', compact('warranty'))->render(),
+            'actions' => view('warranties.partials.offline_actions', ['id' => 'OFFLINE_ID'])->render(),
+            'duration_labels' => ['days' => __('lang_v1.days'), 'months' => __('lang_v1.months'), 'years' => __('lang_v1.years')],
+            'permissions' => ['create' => true, 'update' => true, 'delete' => auth()->user()->can('product.delete')]];
+        foreach (['create', 'edit'] as $key) $offline_markup[$key] = preg_replace('/(<input\b[^>]*name="_token"[^>]*value=")[^"]*(")/i', '$1$2', $offline_markup[$key]);
+        return view('warranties.index', compact('offline_markup'));
     }
 
     /**
@@ -146,8 +154,11 @@ class WarrantyController extends Controller
      * @param  \App\Warranty  $warranty
      * @return \Illuminate\Http\Response
      */
-    public function destroy(Warranty $warranty)
+    public function destroy(Request $request, $warranty)
     {
-        //
+        abort_unless($request->user()->status === 'active' && $request->user()->allow_login && $request->user()->business?->is_active, 403);
+        abort_if(app(\App\Utils\ModuleUtil::class)->notAllowedInDemo(), 403);
+        app(\App\Services\OfflineWarranties::class)->deleteOnline($request->user(), (int) $warranty);
+        return response()->json(['success' => true, 'msg' => __('lang_v1.deleted_success')]);
     }
 }

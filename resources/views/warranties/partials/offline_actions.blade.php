@@ -1,0 +1,1 @@
+<button data-href="{{ action([\App\Http\Controllers\WarrantyController::class, 'edit'], [$id]) }}" class="tw-dw-btn tw-dw-btn-xs tw-dw-btn-outline tw-dw-btn-primary btn-modal" data-container=".view_modal"><i class="glyphicon glyphicon-edit"></i> @lang('messages.edit')</button>

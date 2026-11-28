@@ -73,7 +73,7 @@ class ProductController extends Controller
             $location_id = request()->get('location_id', null);
             $permitted_locations = auth()->user()->permitted_locations();
 
-            $query = Product::with(['media'])
+            $query = Product::with(['media', 'variations:id,product_id,sub_sku', 'offlineSnapshot'])
                 ->leftJoin('brands', 'products.brand_id', '=', 'brands.id')
                 ->join('units', 'products.unit_id', '=', 'units.id')
                 ->leftJoin('categories as c1', 'products.category_id', '=', 'c1.id')
@@ -111,6 +111,7 @@ class ProductController extends Controller
                 'brands.name as brand',
                 'tax_rates.name as tax',
                 'products.sku',
+                'products.unit_id', 'products.brand_id', 'products.category_id', 'products.tax as tax_id',
                 'products.image',
                 'products.enable_stock',
                 'products.is_inactive',
@@ -185,6 +186,17 @@ class ProductController extends Controller
             }
 
             $dt = Datatables::of($products)
+                ->addColumn('offline_meta', function ($row) {
+                    $version = \App\Services\OfflineCatalogue::productVersion($row->offlineSnapshot, false);
+                    return [
+                        'version' => $version, 'name' => $row->product,
+                        'type' => $row->type, 'category_id' => $row->category_id, 'brand_id' => $row->brand_id,
+                        'unit_id' => $row->unit_id, 'tax_id' => $row->tax_id,
+                        'location_id' => $row->loc_id, 'inactive' => (bool) $row->is_inactive,
+                        'not_for_selling' => (bool) $row->not_for_selling,
+                        'barcodes' => $row->variations->pluck('sub_sku')->all(),
+                    ];
+                })
                 ->addColumn(
                     'product_locations',
                     function ($row) {
@@ -674,10 +686,12 @@ class ProductController extends Controller
 
         $barcode_types = $this->barcode_types;
 
-        $product = Product::where('business_id', $business_id)
-            ->with(['product_locations'])
-            ->where('id', $id)
-            ->firstOrFail();
+        $offline_template = $id === 0 && request()->attributes->get('offline_template') === true;
+        if ($offline_template) {
+            $product = new Product(['business_id' => $business_id, 'type' => 'single', 'enable_stock' => 1, 'tax_type' => 'exclusive']); $product->id = 0;
+            $variation = new \App\Variation(['id' => 0, 'default_purchase_price' => 0, 'dpp_inc_tax' => 0, 'default_sell_price' => 0, 'sell_price_inc_tax' => 0, 'profit_percent' => 0]);
+            $variation->setRelation('media', collect()); $product->setRelation('variations', collect([$variation])); $product->setRelation('product_locations', collect());
+        } else $product = Product::where('business_id', $business_id)->with(['product_locations'])->where('id', $id)->firstOrFail();
 
         // Sub-category
         $sub_categories = [];
@@ -691,12 +705,12 @@ class ProductController extends Controller
 
         // Get units.
         $units = Unit::forDropdown($business_id, true);
-        $sub_units = $this->productUtil->getSubUnits($business_id, $product->unit_id, true);
+        $sub_units = $offline_template ? [] : $this->productUtil->getSubUnits($business_id, $product->unit_id, true);
 
         // Get all business locations
         $business_locations = BusinessLocation::forDropdown($business_id);
         // Rack details
-        $rack_details = $this->productUtil->getRackDetails($business_id, $id);
+        $rack_details = $offline_template ? [] : $this->productUtil->getRackDetails($business_id, $id);
 
         $selling_price_group_count = SellingPriceGroup::countSellingPriceGroups($business_id);
 

@@ -2,6 +2,7 @@
 @section('title', __('lang_v1.customer_groups'))
 
 @section('content')
+    <script type="application/json" id="offline_directory_markup">{!! json_encode($offline_directory, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!}</script>
 
     <!-- Content Header (Page header) -->
     <section class="content-header">

@@ -1,5 +1,5 @@
 <!-- Web Application Manifest -->
-<link rel="manifest" href="{{ route('laravelpwa.manifest') }}">
+<link rel="manifest" href="{{ route('laravelpwa.manifest') }}?v={{ config('constants.asset_version', time()) }}">
 <!-- Chrome for Android theme color -->
 <meta name="theme-color" content="{{ $config['theme_color'] }}">
 
@@ -32,62 +32,15 @@
 
 <script type="text/javascript">
     // Initialize the service worker
-   if ('serviceWorker' in navigator) {
-    window.addEventListener('load', function() {
-        navigator.serviceWorker.register('/serviceworker.js', { scope: '/' })
-            .then(function(registration) {
-                console.log('✅ ServiceWorker registered:', registration.scope);
-                
-                // Force update check
-                registration.update();
-                
-                // Listen for updates
-                registration.addEventListener('updatefound', function() {
-                    console.log('🔄 ServiceWorker update found!');
-                    const newWorker = registration.installing;
-                    
-                    newWorker.addEventListener('statechange', function() {
-                        if (newWorker.state === 'activated') {
-                            console.log('✅ ServiceWorker activated!');
-                            // Optional: Reload page to use new SW
-                            // window.location.reload();
-                        }
-                    });
-                });
-            })
-            .catch(function(error) {
-                console.error('❌ ServiceWorker registration failed:', error);
-            });
-        
-        // Check if SW is controlling the page
-        if (navigator.serviceWorker.controller) {
-            console.log('✅ ServiceWorker is controlling this page');
-        } else {
-            console.log('⚠️ ServiceWorker is NOT controlling this page yet');
-            console.log('💡 Refresh the page once after first install');
-        }
-    });
-    }   
-
-// Optional: Add a button to clear cache and reload
-function clearCacheAndReload() {
-    if ('caches' in window) {
-        caches.keys().then(function(names) {
-            return Promise.all(
-                names.map(name => caches.delete(name))
-            );
-        }).then(function() {
-            console.log('✅ All caches cleared');
-            // Unregister service worker
-            navigator.serviceWorker.getRegistrations().then(function(registrations) {
-                for(let registration of registrations) {
-                    registration.unregister();
-                }
-            }).then(function() {
-                console.log('✅ ServiceWorker unregistered');
-                window.location.reload(true);
-            });
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register({!! json_encode(asset('serviceworker.js'), JSON_HEX_TAG) !!}, {
+            scope: {!! json_encode(rtrim(url('/'), '/') . '/', JSON_HEX_TAG) !!}
+        }).then(function (registration) {
+            // Registration was successful
+            console.log('Laravel PWA: ServiceWorker registration successful with scope: ', registration.scope);
+        }, function (err) {
+            // registration failed :(
+            console.log('Laravel PWA: ServiceWorker registration failed: ', err);
         });
     }
-}
 </script>

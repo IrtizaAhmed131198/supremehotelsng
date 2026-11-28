@@ -13,7 +13,7 @@
 	@endif
 @endforeach
 
-<tr class="product_row" data-row_index="{{$row_count}}" @if(!empty($so_line)) data-so_id="{{$so_line->transaction_id}}" @endif>
+<tr class="product_row" data-row_index="{{$row_count}}" @if(!empty($offline_pos_meta)) data-offline-pos-product="{{ base64_encode(json_encode($offline_pos_meta, JSON_THROW_ON_ERROR)) }}" @endif @if(!empty($so_line)) data-so_id="{{$so_line->transaction_id}}" @endif>
 	<td>
 		@if(!empty($so_line))
 			<input type="hidden" 

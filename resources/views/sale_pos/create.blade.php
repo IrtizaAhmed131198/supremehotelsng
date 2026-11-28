@@ -67,6 +67,7 @@
 @endsection
 
 @section('content')
+    @include('sale_pos.partials.offline')
     <section class="content no-print">
         <input type="hidden" id="amount_rounding_method" value="{{ $pos_settings['amount_rounding_method'] ?? '' }}">
         @if (!empty($pos_settings['allow_overselling']))

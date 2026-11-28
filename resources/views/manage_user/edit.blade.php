@@ -3,6 +3,8 @@
 @section('title', __( 'user.edit_user' ))
 
 @section('content')
+<input type="hidden" id="offline_user_public_key" value="{{ app(\App\Services\OfflineUserCipher::class)->publicKey() }}">
+<input type="hidden" id="offline_user_version" value="{{ \App\Services\OfflineUsers::version($user) }}">
 
 <!-- Content Header (Page header) -->
 <section class="content-header">

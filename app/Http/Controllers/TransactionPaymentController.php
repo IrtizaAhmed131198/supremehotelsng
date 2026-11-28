@@ -182,6 +182,9 @@ class TransactionPaymentController extends Controller
             }
 
             $payments = $payments_query->get();
+            if (request()->attributes->get('offline_template')) foreach ($payments as $payment) {
+                foreach (['card_number', 'card_security', 'card_month', 'card_year', 'card_holder_name'] as $field) $payment->setAttribute($field, null);
+            }
             $location_id = ! empty($transaction->location_id) ? $transaction->location_id : null;
             $payment_types = $this->transactionUtil->payment_types($location_id, true);
 
@@ -607,6 +610,7 @@ class TransactionPaymentController extends Controller
         if (request()->ajax()) {
             $business_id = request()->session()->get('business.id');
             $single_payment_line = TransactionPayment::findOrFail($payment_id);
+            if (request()->attributes->get('offline_template')) foreach (['card_number', 'card_security', 'card_month', 'card_year', 'card_holder_name'] as $field) $single_payment_line->setAttribute($field, null);
 
             $transaction = null;
             if (! empty($single_payment_line->transaction_id)) {

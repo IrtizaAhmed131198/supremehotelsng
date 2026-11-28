@@ -2,6 +2,7 @@
 @section('title', __('View Inventory Request'))
 
 @section('content')
+@include('inventory_requests.partials.offline')
 
 <section class="content-header">
     <h1>@lang('Inventory Request Details') <small>{{$inventoryRequest->request_number}}</small></h1>
@@ -43,6 +44,7 @@
                         </tr>
                     </thead>
                     <tbody>
+                        <!-- offline-inventory-lines:start -->
                         @foreach($inventoryRequest->lines as $line)
                             <tr>
                                 <td>{{$line->product->name}} @if($line->product->type == 'variable') - {{$line->variation->name}} @endif</td>
@@ -51,10 +53,12 @@
                                 <td>{{@format_quantity($line->quantity_received)}}</td>
                             </tr>
                         @endforeach
+                        <!-- offline-inventory-lines:end -->
                     </tbody>
                 </table>
             </div>
 
+            <!-- offline-inventory-reason:start -->
             @if($inventoryRequest->rejection_reason)
             <div class="row" style="margin-top: 15px;">
                 <div class="col-sm-12">
@@ -65,7 +69,9 @@
                 </div>
             </div>
             @endif
+            <!-- offline-inventory-reason:end -->
 
+            <!-- offline-inventory-notes:start -->
             @if($inventoryRequest->notes)
             <div class="row">
                 <div class="col-sm-12">
@@ -74,6 +80,7 @@
                 </div>
             </div>
             @endif
+            <!-- offline-inventory-notes:end -->
 
         </div>
     </div>

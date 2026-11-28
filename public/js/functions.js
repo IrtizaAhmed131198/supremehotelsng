@@ -541,13 +541,9 @@ window.addEventListener('online', () => __online_state = true);
 window.addEventListener('offline', () => __online_state = false);
 
 function __is_online() {
-
-    // Localhost bypass
-    if (document.getElementById('__is_localhost')) {
-        return true;
-    }
-
-    return __online_state;
+    // Authentication/storage readiness is separate from network availability.
+    // Login pages do not run the authenticated offline session check.
+    return __online_state && (!window.offlineApp || window.offlineApp.networkState !== 'offline');
 }
 
 

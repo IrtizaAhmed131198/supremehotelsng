@@ -1,0 +1,195 @@
+/* Connection checks and offline UI; business workflows are enabled by later modules. */
+(function () {
+    'use strict';
+    const config = window.OfflineConfig || {};
+    const center = document.getElementById('offline-center');
+    let checking = false;
+    let signingOut = false;
+    let storageError = '';
+    const app = window.offlineApp = {
+        connected: false, authorized: false, networkState: 'unknown', check, render
+    };
+
+    async function render() {
+        let active;
+        let queue = [];
+        try {
+            active = await offlineStore.identity();
+            queue = await offlineStore.pending();
+            app.authorized = true;
+            app.expiresAt = active.expiresAt;
+        } catch (error) {
+            app.authorized = false;
+            app.expiresAt = 0;
+        }
+        app.ready = false;
+        try {
+            const base = config.baseUrl || new URL('./', document.baseURI).href;
+            const cacheName = 'innfusion-shell-v31:' + new URL(base).pathname;
+            if ('caches' in window && await caches.has(cacheName)) {
+                const cache = await caches.open(cacheName);
+                app.ready = Boolean(await cache.match(new URL('offline.html', base).href));
+            }
+        } catch (error) { /* Cache storage may be unavailable in this browser. */ }
+        const state = !app.authorized ? 'locked' : app.connected ? 'online' : 'offline';
+        let message = app.connected ? 'Connected to server.' : 'Server unavailable.';
+        message += app.ready ? ' Offline screen ready.' : ' Offline screen has not been prepared on this device.';
+        if (!app.authorized) message = 'Offline access locked. Connect and sign in to prepare this device.';
+        if (storageError) message = storageError;
+        if (app.workspaceStatus) message += ' ' + app.workspaceStatus;
+        if (queue.length) message += ` ${queue.length} saved entries pending confirmation.`;
+        let badge = document.getElementById('offline-status');
+        if (!badge && !center && !config.anonymous) {
+            badge = document.createElement('div');
+            badge.id = 'offline-status';
+            badge.className = 'offline-status no-print';
+            badge.setAttribute('role', 'status');
+            badge.setAttribute('aria-live', 'polite');
+            const header = document.createElement('div');
+            header.className = 'offline-status-header';
+            const label = document.createElement('span');
+            label.id = 'offline-status-label';
+            const toggle = document.createElement('button');
+            toggle.type = 'button';
+            toggle.className = 'offline-status-toggle';
+            toggle.setAttribute('aria-controls', 'offline-status-details');
+            header.append(label, toggle);
+            const details = document.createElement('div');
+            details.id = 'offline-status-details';
+            const setMinimized = minimized => {
+                details.hidden = minimized;
+                badge.classList.toggle('is-minimized', minimized);
+                toggle.textContent = minimized ? '+' : '\u2212';
+                toggle.setAttribute('aria-expanded', String(!minimized));
+                toggle.setAttribute('aria-label', minimized ? 'Expand offline status' : 'Minimize offline status');
+                toggle.title = minimized ? 'Expand' : 'Minimize';
+            };
+            let minimized = false;
+            try { minimized = sessionStorage.getItem('offline-status-minimized') === 'true'; } catch (error) { /* Storage disabled. */ }
+            setMinimized(minimized);
+            toggle.addEventListener('click', () => {
+                setMinimized(!details.hidden);
+                try { sessionStorage.setItem('offline-status-minimized', String(details.hidden)); } catch (error) { /* Storage disabled. */ }
+            });
+            const text = document.createElement('span');
+            text.id = 'offline-status-text';
+            details.append(text);
+            const link = document.createElement('a');
+            link.href = config.offlineUrl || new URL('offline.html', document.baseURI).href;
+            link.textContent = 'Offline workspace';
+            details.append(link);
+            badge.append(header, details);
+            document.body.append(badge);
+        }
+        if (badge) {
+            badge.dataset.state = state;
+            document.getElementById('offline-status-label').textContent = state === 'locked'
+                ? 'Offline access locked' : state === 'online' ? 'Connected' : 'Offline';
+            document.getElementById('offline-status-text').textContent = message;
+        }
+        if (center) {
+            document.getElementById('offline-message').textContent = message;
+            document.getElementById('offline-verified').textContent = active
+                ? 'Last verified: ' + new Date(active.verifiedAt).toLocaleString() +
+                  '. Offline access expires: ' + new Date(active.expiresAt).toLocaleString() + '.' : '';
+            const list = document.getElementById('offline-queue');
+            list.replaceChildren();
+            queue.forEach(item => {
+                const row = document.createElement('li');
+                row.textContent = `${item.type}: ${item.status} — ${new Date(item.createdAt).toLocaleString()}`;
+                list.append(row);
+            });
+        }
+    }
+
+    async function check() {
+        if (checking || signingOut || config.anonymous) return;
+        checking = true;
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 5000);
+        let reachedServer = false;
+        try {
+            if (!navigator.onLine) throw new Error('Offline');
+            const response = await fetch(config.sessionUrl || new URL('offline/session', document.baseURI).href, {
+                credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal: controller.signal,
+                headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+            });
+            // An HTTP response proves the server is reachable even if login has expired.
+            reachedServer = true;
+            app.networkState = 'online';
+            if (signingOut) return;
+            if (response.status === 401 || response.status === 403) {
+                await offlineStore.lock();
+                throw new Error('Session expired');
+            }
+            if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) {
+                throw new Error('Server unavailable');
+            }
+            const session = await response.json();
+            if (config.userId && (String(session.userId) !== String(config.userId) ||
+                String(session.businessId) !== String(config.businessId))) {
+                await offlineStore.lock();
+                throw new Error('Session changed');
+            }
+            if (signingOut) return;
+            await offlineStore.establish(session);
+            app.csrfToken = session.csrfToken;
+            const csrf = document.querySelector('meta[name="csrf-token"]');
+            if (csrf) csrf.content = session.csrfToken;
+            document.querySelectorAll('input[name="_token"]').forEach(input => { input.value = session.csrfToken; });
+            if (window.jQuery) jQuery.ajaxSetup({ headers: { 'X-CSRF-TOKEN': session.csrfToken } });
+            app.connected = true;
+            app.workspaceRevision = session.workspaceRevision;
+            app.workspaceLogin = session.workspaceLogin;
+            window.dispatchEvent(new CustomEvent('offline:connected'));
+        } catch (error) {
+            app.connected = false;
+            app.networkState = reachedServer && navigator.onLine ? 'online' : 'offline';
+        } finally {
+            clearTimeout(timeout);
+            checking = false;
+            await render();
+        }
+        if (app.connected) syncManager.syncAll().catch(() => render());
+    }
+
+    // Preserve pending work on logout; only the same user/business can unlock it after online login.
+    document.addEventListener('submit', async event => {
+        const form = event.target;
+        if (!(form instanceof HTMLFormElement) || form.action !== config.logoutUrl) return;
+        event.preventDefault();
+        let count = 0;
+        try { count = await syncManager.getQueueSize(); } catch (error) { /* Already locked. */ }
+        if (count && !window.confirm(`${count} entries remain on this device. Sign out and lock them until you sign in again?`)) return;
+        signingOut = true;
+        app.connected = false;
+        app.csrfToken = null;
+        try { await offlineStore.lock(); } catch (error) { /* Allow server logout if storage is unavailable. */ }
+        HTMLFormElement.prototype.submit.call(form);
+    }, true);
+
+    window.addEventListener('offline', () => {
+        app.connected = false;
+        app.networkState = 'offline';
+        render();
+    });
+    window.addEventListener('online', () => { app.networkState = 'unknown'; check(); });
+    window.addEventListener('offline:changed', render);
+    if ('serviceWorker' in navigator) navigator.serviceWorker.ready.then(render).catch(() => {});
+    if (center) document.getElementById('offline-retry').addEventListener('click', check);
+    setInterval(render, 15000);
+
+    (async () => {
+        try {
+            await offlineStore.open();
+            // The old unscoped cache cannot safely be assigned to a business or user.
+            try { localStorage.removeItem('posApiCache_v1'); } catch (error) { /* Storage disabled. */ }
+            if (config.anonymous) { await offlineStore.lock(); return; }
+            await render();
+            await check();
+        } catch (error) {
+            storageError = 'Offline storage unavailable. Use the application online.';
+            await render();
+        }
+    })();
+})();

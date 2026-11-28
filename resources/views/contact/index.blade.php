@@ -9,6 +9,7 @@
     @endsection
 @endif
 @section('content')
+    <script type="application/json" id="offline_directory_markup">{!! json_encode($offline_directory, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!}</script>
     <!-- Content Header (Page header) -->
     <section class="content-header">
         <h1 class="tw-text-xl md:tw-text-3xl tw-font-bold tw-text-black"> @lang('lang_v1.' . $type . 's')

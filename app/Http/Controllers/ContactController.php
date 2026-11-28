@@ -71,6 +71,7 @@ class ContactController extends Controller
         if (empty($type) || ! in_array($type, $types)) {
             return redirect()->back();
         }
+        abort_unless(auth()->user()->can($type.'.view') || auth()->user()->can($type.'.view_own'), 403);
 
         if (request()->ajax()) {
             if ($type == 'supplier') {
@@ -88,6 +89,7 @@ class ContactController extends Controller
 
         $business_locations = [];
         $years = [];
+        $customer_groups = [];
         if ($type == 'customer') {
             $customer_groups = CustomerGroup::forDropdown($business_id);
             $business_locations = BusinessLocation::forDropdown($business_id, true);
@@ -97,8 +99,39 @@ class ContactController extends Controller
             }
         }
 
+        $offline_directory = $this->offlineMarkup($business_id, $type);
         return view('contact.index')
-            ->with(compact('type', 'reward_enabled', 'customer_groups', 'users', 'business_locations', 'years'));
+            ->with(compact('type', 'reward_enabled', 'customer_groups', 'users', 'business_locations', 'years', 'offline_directory'));
+    }
+
+    private function offlineMarkup($business_id, $type): array
+    {
+        $types = [];
+        foreach (['supplier', 'customer'] as $candidate) if (auth()->user()->can($candidate.'.create') || auth()->user()->can($candidate.'.view_own')) $types[$candidate] = __('report.'.$candidate);
+        if (count($types) === 2) $types['both'] = __('lang_v1.both_supplier_customer');
+        // Existing editable contacts may have a type for which creation is not allowed.
+        if (!isset($types[$type])) $types[$type] = __('report.'.$type);
+        $customer_groups = CustomerGroup::forDropdown($business_id); $selected_type = $type;
+        $module_form_parts = $this->moduleUtil->getModuleData('contact_form_part');
+        $users = config('constants.enable_contact_assign') ? User::forDropdown($business_id, false, false, false, true) : [];
+        $business_locations = BusinessLocation::forDropdown($business_id, false);
+        $contact = new Contact(['type' => $type, 'contact_type' => 'individual', 'contact_status' => 'active', 'name' => '', 'first_name' => '', 'is_default' => false]); $contact->id = 0;
+        $contact->setRelation('userHavingAccess', collect()); $opening_balance = 0;
+        $config = ['module' => 'party', 'kind' => $type, 'table' => 'contact_table', 'modal' => '.contact_modal',
+            'create' => view('contact.create', compact('types', 'customer_groups', 'selected_type', 'module_form_parts', 'users', 'business_locations'))->render(),
+            'edit' => view('contact.edit', compact('contact', 'types', 'customer_groups', 'opening_balance', 'users', 'business_locations'))->render(),
+            'actions' => view('contact.partials.offline_actions', ['id' => 'OFFLINE_ID'])->render(), 'groups' => $customer_groups,
+            'permissions' => ['create' => auth()->user()->can($type.'.create') || auth()->user()->can($type.'.view_own'),
+                'update' => auth()->user()->can($type.'.update') || auth()->user()->can($type.'.view_own'),
+                'delete' => auth()->user()->can($type.'.delete') || auth()->user()->can($type.'.view_own')]];
+        foreach (['create', 'edit'] as $key) $config[$key] = preg_replace('/(<input\b[^>]*name="_token"[^>]*value=")[^"]*(")/i', '$1$2', $config[$key]); return $config;
+    }
+
+    private function offlineBatchSnapshots($query, $businessId): array
+    {
+        if (request()->attributes->get('offline_template') !== true) return [];
+        $ids = (clone $query)->offset((int) request('start', 0))->limit(100)->get()->pluck('id')->all();
+        return \App\Services\OfflineParties::contactRecords($ids, (int) $businessId);
     }
 
     /**
@@ -141,6 +174,7 @@ class ContactController extends Controller
                 ->where('uc.user_id', request()->input('assigned_to'));
         }
 
+        $offlineSnapshots = $this->offlineBatchSnapshots($contact, $business_id);
         return Datatables::of($contact)
             ->addColumn('address', '{{implode(", ", array_filter([$address_line_1, $address_line_2, $city, $state, $country, $zip_code]))}}')
             ->addColumn(
@@ -280,6 +314,7 @@ class ContactController extends Controller
                     ->orWhereRaw("CONCAT(COALESCE(address_line_1, ''), ', ', COALESCE(address_line_2, ''), ', ', COALESCE(city, ''), ', ', COALESCE(state, ''), ', ', COALESCE(country, '') ) like ?", ["%{$keyword}%"]);
                 });
             })
+            ->addColumn('offline_meta', fn ($row) => base64_encode(json_encode($offlineSnapshots[$row->id] ?? \App\Services\OfflineParties::contactRecord(Contact::findOrFail($row->id)), JSON_THROW_ON_ERROR)))
             ->rawColumns(['action', 'opening_balance', 'pay_term', 'due', 'return_due', 'name', 'balance'])
             ->make(true);
     }
@@ -367,6 +402,7 @@ class ContactController extends Controller
             $query->where('contacts.contact_status', request()->input('contact_status'));
         }
 
+        $offlineSnapshots = $this->offlineBatchSnapshots($query, $business_id);
         $contacts = Datatables::of($query)
             ->addColumn('address', '{{implode(", ", array_filter([$address_line_1, $address_line_2, $city, $state, $country, $zip_code]))}}')
             ->addColumn(
@@ -530,7 +566,8 @@ class ContactController extends Controller
             $contacts->removeColumn('total_rp');
         }
 
-        return $contacts->rawColumns(['action', 'opening_balance', 'credit_limit', 'pay_term', 'due', 'return_due', 'name', 'balance'])
+        return $contacts->addColumn('offline_meta', fn ($row) => base64_encode(json_encode($offlineSnapshots[$row->id] ?? \App\Services\OfflineParties::contactRecord(Contact::findOrFail($row->id)), JSON_THROW_ON_ERROR)))
+                        ->rawColumns(['action', 'opening_balance', 'credit_limit', 'pay_term', 'due', 'return_due', 'name', 'balance'])
                         ->make(true);
     }
 
@@ -946,6 +983,11 @@ class ContactController extends Controller
 
             $contacts->select(
                 'contacts.id',
+                'contacts.business_id',
+                'contacts.name',
+                'contacts.type',
+                'contacts.contact_status',
+                'contacts.customer_group_id',
                 DB::raw("IF(contacts.contact_id IS NULL OR contacts.contact_id='', contacts.name, CONCAT(contacts.name, ' (', contacts.contact_id, ')')) AS text"),
                 'mobile',
                 'address_line_1',

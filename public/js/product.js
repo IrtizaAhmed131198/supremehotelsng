@@ -167,6 +167,8 @@ $(document).ready(function() {
             rules: {
                 sku: {
                     remote: {
+                        depends: function() { return __is_online(); },
+                        param: {
                         url: '/products/check_product_sku',
                         type: 'post',
                         data: {
@@ -180,6 +182,7 @@ $(document).ready(function() {
                                     return '';
                                 }
                             },
+                        },
                         },
                     },
                 },

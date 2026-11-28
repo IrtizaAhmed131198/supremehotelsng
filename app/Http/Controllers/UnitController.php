@@ -71,11 +71,23 @@ class UnitController extends Controller
                     return  $row->actual_name;
                 })
                 ->removeColumn('id')
+                ->addColumn('offline_meta', fn ($row) => base64_encode(json_encode(
+                    \App\Services\OfflineUnits::record(Unit::findOrFail($row->id)), JSON_THROW_ON_ERROR)))
                 ->rawColumns(['action'])
                 ->make(true);
         }
 
-        return view('unit.index');
+        $bases = Unit::where('business_id', request()->session()->get('user.business_id'))->whereNull('base_unit_id')->get();
+        $units = $bases->mapWithKeys(fn ($row) => [$row->id => $row->actual_name.' ('.$row->short_name.')']);
+        $unit = new Unit(['actual_name' => '', 'short_name' => '', 'allow_decimal' => 0]); $unit->id = 0;
+        $offline_markup = ['create' => view('unit.create', ['quick_add' => false, 'units' => $units])->render(),
+            'edit' => view('unit.edit', compact('unit', 'units'))->render(),
+            'actions' => view('unit.partials.actions', ['id' => 'OFFLINE_ID'])->render(),
+            'bases' => $bases->map(fn ($row) => \App\Services\OfflineUnits::record($row))->values()->all(),
+            'labels' => ['yes' => __('messages.yes'), 'no' => __('messages.no')],
+            'permissions' => ['create' => auth()->user()->can('unit.create'), 'update' => auth()->user()->can('unit.update'), 'delete' => auth()->user()->can('unit.delete')]];
+        foreach (['create', 'edit'] as $key) $offline_markup[$key] = preg_replace('/(<input\b[^>]*name="_token"[^>]*value=")[^"]*(")/i', '$1$2', $offline_markup[$key]);
+        return view('unit.index', compact('offline_markup'));
     }
 
     /**
