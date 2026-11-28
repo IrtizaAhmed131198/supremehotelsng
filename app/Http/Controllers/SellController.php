@@ -492,6 +492,8 @@ class SellController extends Controller
 
             $rawColumns = ['final_total', 'action', 'total_paid', 'total_remaining', 'payment_status', 'invoice_no', 'discount_amount', 'tax_amount', 'total_before_tax', 'shipping_status', 'types_of_service_name', 'payment_methods', 'return_due', 'conatct_name', 'status'];
 
+            if (request()->attributes->get('offline_template')) $datatable->addColumn('_offline_transaction_id', fn ($row) => $row->id);
+
             return $datatable->rawColumns($rawColumns)
                       ->make(true);
         }

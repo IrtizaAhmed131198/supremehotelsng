@@ -25,10 +25,12 @@
         app.ready = false;
         try {
             const base = config.baseUrl || new URL('./', document.baseURI).href;
-            const cacheName = 'innfusion-shell-v31:' + new URL(base).pathname;
-            if ('caches' in window && await caches.has(cacheName)) {
-                const cache = await caches.open(cacheName);
-                app.ready = Boolean(await cache.match(new URL('offline.html', base).href));
+            if ('caches' in window) {
+                const suffix = ':' + new URL(base).pathname;
+                for (const name of (await caches.keys()).filter(name => name.startsWith('innfusion-shell-v') && name.endsWith(suffix))) {
+                    const cache = await caches.open(name);
+                    if (await cache.match(new URL('offline.html', base).href)) { app.ready = true; break; }
+                }
             }
         } catch (error) { /* Cache storage may be unavailable in this browser. */ }
         const state = !app.authorized ? 'locked' : app.connected ? 'online' : 'offline';

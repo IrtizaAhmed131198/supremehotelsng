@@ -7,7 +7,7 @@ Project: `supremehotelsng`
 
 Internet disconnect hone par supported modules mein kaam jari rakhna, changes browser mein save karna aur connection wapas aane par server ke saath synchronize karna.
 
-Yeh document current working tree ke code ki bunyaad par banaya gaya hai. POS offline expansion ke automated checks neeche record hain. Actual browser acceptance checklist abhi pending hai.
+Yeh document current working tree ke code ki bunyaad par banaya gaya hai. POS create ka offline refresh/search isolated Chrome profile mein verify hua hai; user ke apne browser aur baqi modules ki acceptance checklist abhi pending hai.
 
 ## Current Implementation ka Scope
 
@@ -120,7 +120,7 @@ Automated results aur migration status neeche POS update section mein record hai
 - Add Expense prepared original modal use karta hai. Expense amount, location aur payments validate hote hain aur unique operation ID ke saath synchronize hote hain.
 - Register details last downloaded snapshot ke taur par dikhte hain. Register closing local queue mein save hoti hai aur us register ki pending sales/expenses confirm hone tak server close request wait karti hai. Closing queue hone ke baad nayi offline sales/expenses block hoti hain.
 - Offline preparation chaar batches ke baad short pause leti hai aur isi online visit mein remaining records automatically download karti rehti hai. Network failure par retry loop nahi chalti.
-- Product suggestion images ke assets preparation mein include hote hain. Shell/workspace version `32` aur asset cache version `3` hai, taake updated forms/scripts dobara prepare hon.
+- Product suggestion images ke assets preparation mein include hote hain. Current shell/workspace version `37` aur asset cache version `3` hai.
 
 ### Supporting Sync Endpoints
 
@@ -153,8 +153,8 @@ Automated results aur migration status neeche POS update section mein record hai
 
 - JavaScript suite: `tests/offline/*.cjs`.
 - Backend suite: `php artisan test --filter=Offline`, isolated test database ke saath.
-- JavaScript result: **174 passed, 0 failed**.
-- Backend result: **135 passed**.
+- Current available JavaScript suite: **170 passed, 0 failed**.
+- Current POS preparation regression tests: **2 backend tests passed**. Earlier **135 backend tests** wala result previous working-tree snapshot ka tha; current complete backend suite ke liye yeh result claim nahi hai.
 - `offline_operations` migration application database mein **Ran**, batch **23** report hui; koi nayi migration apply nahi ki gayi.
 - Actual authenticated browser session, printer aur physical network disconnect is session mein verify nahi hue.
 
@@ -250,6 +250,25 @@ Existing dropdown, buttons, modals aur forms ka native markup use hota hai. Is u
 - Linked/invoiced orders, nonzero payment entries, expired edit window aur changed server versions par destructive offline overwrite reject hota hai; local changes device par rehte hain. Attachments, reward redemption, recurring/combo/modifier workflows aur conversion to invoice is CRUD scope mein offline enable nahi kiye gaye.
 - Dedicated coverage: **8 JavaScript tests + 9 backend tests**; native create/update/delete, missing references, uncertain retries, scoped ownership, permissions, stale versions, native view/product templates, status aur stock neutrality cover hain. Combined regression totals: **174 JS + 135 backend passed**.
 - Live user ke Sales Orders testing ke liye create/update/delete nahi kiye gaye. Authenticated browser mein actual disconnect/reconnect aur printing ki manual acceptance abhi pending hai.
+
+### POS create: verified offline product list aur input (28 November 2026)
+
+- Scope: existing right-side product list aur `Enter Product` name/SKU/barcode input, same visible UI. Koi Blade layout, button, CSS ya field add/change nahi hua.
+- Download failures fixed: native sale table `id` remove karti hai, isliye internal preparation ab explicit `_offline_transaction_id` metadata use karti hai. Reference forms apne request/layout context mein render hote hain; generic `/pos/create` context ki wajah se `header-pos.blade.php:169` ka null-count error avoid hota hai.
+- POS products aur customers pehle independent batches mein persist hote hain. Open register ki location ke products pehle download hote hain. Unrelated sale/action preparation catalogue ko block nahi karti.
+- Unavailable remote fonts aur product images catalogue preparation ko fail nahi karte. Required local JavaScript/CSS files ab bhi required hain. Shell readiness hardcoded `v31` ke bajaye installed application shell check karti hai.
+- **Actual Chrome check passed**, isolated `storage/app/offline-pos-browser-check` profile mein native Blade POS screen, native JS, real IndexedDB aur service worker use huay. Network page aur worker dono par offline kiya gaya: first refresh par **20 tiles**, SKU search se cart insert, second refresh par product-name search se cart insert, third refresh par native product pagination/tile click se cart insert. **Zero browser runtime errors**.
+- Browser fixture live database se read-only native templates aur representative **60 product/location records + 100 customers** use karti hai; session/data endpoints test transport se supply hote hain. User ki login cookies/browser data use/clear nahi huay. Koi sale/payment/stock write ya notification execute nahi hui. Isolated browser profile aur generated fixture test ke baad delete hote hain.
+- Repeatable manual check: `php tests/fixtures/offline-pos-browser.php`, dedicated Chrome with `--headless=new --no-sandbox --enable-automation --remote-debugging-port=9335 --user-data-dir=<workspace>/storage/app/offline-pos-browser-check`, then `node tests/browser/pos-refresh.cjs`. Harness profile verify kiye baghair storage clear nahi karti.
+- Latest checks: **168 JS tests**, **2 focused backend preparation tests**, and above **Chrome integration check passed**. Existing broader backend fixtures mein currency-table mismatch is task mein modify nahi kiya gaya.
+- User ke current device par naye scripts aur products download karne ke liye ek online POS reload/preparation zaroori hai. Actual user profile par manual acceptance abhi separate hai.
+
+### Offline stock validation: clearer errors (28 November 2026)
+
+- Current live read-only check at location `20`: **195 stock-tracked catalogue entries**, **155 zero/negative stock**, **40 positive stock**; business overselling disabled. These counts do not identify the user's selected product or its local pending queue.
+- Generic insufficient-stock message ab exact product/SKU, required base quantity, downloaded stock, other pending sales ka reserved quantity aur current sale ke liye available quantity show karta hai. Cart preserve hota hai aur rejected sale queue nahi hoti.
+- Serialized `enable_stock: "0"` ko boolean truthy samajh kar stock check karne ka edge case normalize hua. Stock-enabled products ki reservation/stock checks bypass nahi hui.
+- New zero-stock and stock-disabled regressions passed; existing pending-sale test now also verifies exact quantity breakdown. **170 JavaScript tests passed**. Exact affected product ki naam/SKU/quantity user se pending hai; user's actual IndexedDB/pending queue directly inspect nahi hui.
 
 ### Browser Acceptance Checklist
 

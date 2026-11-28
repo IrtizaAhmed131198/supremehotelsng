@@ -31,13 +31,19 @@
         }
         const work = async value => {
             await active(owner); if (Date.now() >= deadline) throw new Error('Asset download paused.');
+            const sameOrigin = new URL(value).origin === new URL(base).origin;
+            const required = sameOrigin && /\.(?:js|css)(?:\?|$)/i.test(value);
             let response = await cache.match(value);
             if (!response) {
-                const abort = new AbortController(), timer = setTimeout(() => abort.abort(), Math.min(15000, deadline - Date.now()));
+                const abort = new AbortController(), timer = setTimeout(() => abort.abort(), Math.min(required ? 15000 : 2000, deadline - Date.now()));
                 try {
-                    response = await fetch(value, { credentials: new URL(value).origin === new URL(base).origin ? 'same-origin' : 'omit', signal: abort.signal });
-                    if (!response.ok) { if (/\.(?:js|css)(?:\?|$)/i.test(value)) throw new Error('A required application file is unavailable.'); return; }
+                    response = await fetch(value, { credentials: sameOrigin ? 'same-origin' : 'omit', signal: abort.signal });
+                    if (!response.ok) { if (required) throw new Error('A required application file is unavailable.'); return; }
                     await active(owner); await cache.put(value, response.clone());
+                } catch (error) {
+                    if (required) throw new Error('Offline application file unavailable: ' + new URL(value).pathname);
+                    // A blocked remote font or missing product image must not prevent catalogue persistence.
+                    return;
                 } finally { clearTimeout(timer); }
             }
             if (response.headers.get('content-type')?.includes('text/css')) {
@@ -116,7 +122,10 @@
                     for (const item of await offlineStore.list('workspace-stamps')) if (Object.hasOwn(progress.cursors, item.data.path)) (known[item.data.path] ||= {})[item.data.key] = item.data.stamp;
                     offlineApp.workspaceStatus = 'Synchronizing offline records (' + (round + 1) + '/' + MAX_REQUESTS + ').'; await offlineApp.render();
                     await navigator.locks.request('innfusion-offline-sync', async () => {
-                        const response = await request('offline/workspace/state', owner, { cursors: progress.cursors, known }, deadline);
+                        // Persist the POS catalogue before preparing unrelated sale actions/modules.
+                        const priority = ['pos/products', 'pos/customers'].find(path => Object.hasOwn(progress.cursors, path));
+                        const cursors = priority ? { [priority]: progress.cursors[priority] } : progress.cursors;
+                        const response = await request('offline/workspace/state', owner, { cursors, known }, deadline);
                         for (const [path, batch] of Object.entries(response.modules || {})) {
                             const module = bundle.modules.find(module => module.path === path);
                             if (!module || !Object.hasOwn(progress.cursors, path) || !Array.isArray(batch.entries) || !Array.isArray(batch.ids) || batch.next < progress.cursors[path]) throw new Error('Invalid offline data cursor.');

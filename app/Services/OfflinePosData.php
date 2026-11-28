@@ -11,7 +11,10 @@ class OfflinePosData
 {
     public static function read(Request $original, string $controller, string $method, array $args = [], array $params = [])
     {
-        $nested = Request::create($original->root().'/pos/create', 'GET', $params, $original->cookies->all(), [], $original->server->all());
+        // Layout selection depends on the request path. A shipping/expense/return form is not POS create.
+        $path = $controller === SellPosController::class && $method === 'edit' ? 'pos/'.($args[0] ?? 0).'/edit'
+            : ($controller === SellController::class ? 'sells'.(isset($args[0]) ? '/'.$args[0].($method === 'edit' ? '/edit' : '') : '') : 'offline/reference');
+        $nested = Request::create($original->root().'/'.$path, 'GET', $params, $original->cookies->all(), [], $original->server->all());
         $nested->setLaravelSession($original->session()); $nested->setUserResolver($original->getUserResolver()); $nested->headers->remove('Content-Type'); $nested->headers->set('X-Requested-With', 'XMLHttpRequest'); $nested->attributes->set('offline_template', true);
         return OfflinePos::invoke($nested, function () use ($controller, $method, $args, $nested) {
             $result = app($controller)->{$method}(...($method === 'getEditSalesOrderStatus' ? [$nested, ...$args] : ($args ?: (in_array($method, ['getPaymentRow', 'getRecentTransactions', 'getTypesOfServiceDetails']) ? [$nested] : []))));
@@ -107,7 +110,9 @@ class OfflinePosData
         if ($path === 'pos/products') return self::products($request, $start);
         $table = self::read($request, SellController::class, 'index', [], ['is_direct_sale' => 0, 'draw' => 1, 'start' => $start, 'length' => 20, 'created_by' => $actor->can('sell.view') ? null : $actor->id, 'order' => [['column' => 0, 'dir' => 'asc']], 'columns' => [['data' => 'id', 'name' => 'transactions.id']]]);
         foreach ($table['data'] as &$row) {
-            $sale = OfflinePos::scope(Transaction::query(), $actor)->find($row['id']);
+            $id = $row['_offline_transaction_id'] ?? $row['id'] ?? null;
+            if (!$id) throw new \RuntimeException('The sale table did not provide its offline transaction identity.');
+            $sale = OfflinePos::scope(Transaction::query(), $actor)->find($id);
             if (!$sale) throw new \RuntimeException('POS sale scope did not match the table.');
             $record = OfflinePos::record($sale); $record['row'] = $row;
             $record += OfflinePosActions::views($request, $sale);
@@ -146,6 +151,10 @@ class OfflinePosData
         $query = Variation::join('products as p', 'p.id', '=', 'variations.product_id')->join('product_locations as pl', 'pl.product_id', '=', 'p.id')
             ->where('p.business_id', $actor->business_id)->where('p.is_inactive', 0)->where('p.not_for_selling', 0)->whereIn('p.type', ['single', 'variable'])->whereIn('pl.location_id', $locations->pluck('id'));
         $total = (clone $query)->count();
+        if (!$salesOrder) {
+            $registerLocation = CashRegister::where('business_id', $actor->business_id)->where('user_id', $actor->id)->where('status', 'open')->latest('id')->value('location_id');
+            if ($registerLocation) $query->orderByRaw('CASE WHEN pl.location_id = ? THEN 0 ELSE 1 END', [$registerLocation]);
+        }
         $items = $query->orderBy('variations.id')->orderBy('pl.location_id')->offset($start)->limit(20)->select('variations.*', 'pl.location_id')->get();
         $groups = array_keys(SellingPriceGroup::forDropdown($actor->business_id)); $records = [];
         foreach ($items as $variation) {

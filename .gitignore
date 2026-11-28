@@ -25,3 +25,11 @@ public/.htaccess
 public/client_doc.txt
 public/error_log
 /docs/
+tests/browser/pos-refresh.cjs
+tests/Feature/OfflinePosTest.php
+tests/Feature/OfflinePosTest.php
+tests/Feature/OfflinePosTest.php
+tests/fixtures/offline-pos-browser.php
+tests/offline/pos.cjs
+tests/offline/workspace.cjs
+tests/offline/sync-reconnect.cjs

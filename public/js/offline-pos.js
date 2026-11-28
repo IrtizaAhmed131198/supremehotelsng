@@ -184,7 +184,7 @@
             if (!Number.isFinite(number(line.quantity, cfg)) || number(line.quantity, cfg) <= 0) throw new Error('Enter positive product quantities.');
             if (line.product_type === 'combo' || line.modifier || line.modifier_price) throw new Error('Combo products and modifier orders require an online save.');
             for (const field of ['unit_price', 'unit_price_inc_tax', 'item_tax', 'line_discount_amount']) if (!Number.isFinite(number(line[field] || 0, cfg)) || number(line[field] || 0, cfg) < 0) throw new Error('Enter valid product prices and discounts.');
-            if (item.enable_stock) needs.set(item.id, { item, qty: (needs.get(item.id)?.qty || 0) + number(line.quantity, cfg) * Number(line.base_unit_multiplier || 1) });
+            if (Number(item.enable_stock) === 1) needs.set(item.id, { item, qty: (needs.get(item.id)?.qty || 0) + number(line.quantity, cfg) * Number(line.base_unit_multiplier || 1) });
         }
         if (form.status === 'final' && !document.getElementById('is_overselling_allowed')) {
             const pending = [...state.records.values()].filter(row => row.pending_operation && String(row.id) !== String(record?.id) && row.status === 'final' && Number(row.location_id) === Number(form.location_id));
@@ -192,7 +192,14 @@
                 const originalQuantity = row => (row.stock_base_status ?? row.status) === 'final' ? (row.stock_base_lines ?? row.lines ?? []).filter(line => String(line.variation_id) === String(item.variation_id)).reduce((sum, line) => sum + Number(line.quantity || 0) - Number(line.quantity_returned || 0), 0) : 0;
                 const reserved = pending.reduce((sum, row) => sum + Math.max(0, Object.values(row.form?.products || {}).filter(line => String(line.variation_id) === String(item.variation_id)).reduce((q, line) => q + number(line.quantity, cfg) * Number(line.base_unit_multiplier || 1), 0) - originalQuantity(row)), 0);
                 const previous = record ? originalQuantity(record) : 0;
-                if (qty > Number(item.qty_available) - reserved + previous + 0.0000001) throw new Error('Downloaded stock is insufficient for this sale, including your other pending sales.');
+                const available = Number(item.qty_available) - reserved + previous;
+                if (qty > available + 0.0000001) {
+                    const quantity = value => String(Number(Number(value).toFixed(6)));
+                    throw new Error('Downloaded stock is insufficient for ' + data.escape(item.name || item.sub_sku || item.variation_id) +
+                        (item.sub_sku ? ' (SKU ' + data.escape(item.sub_sku) + ')' : '') + '. Required: ' + quantity(qty) +
+                        ' base units; downloaded stock: ' + quantity(item.qty_available) + '; reserved by other pending sales: ' + quantity(reserved) +
+                        '; available for this sale: ' + quantity(Math.max(0, available)) + '. Reduce quantity or reconnect to refresh stock. Your cart has not been cleared.');
+                }
             }
         }
         const total = number(form.final_total, cfg); if (!Number.isFinite(total) || total < 0) throw new Error('Enter a valid sale total.');

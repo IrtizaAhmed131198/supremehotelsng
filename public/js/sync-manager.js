@@ -36,8 +36,8 @@
         async syncAll() {
             if (syncing || !navigator.onLine || !window.offlineApp || !offlineApp.connected) return;
             if (!navigator.locks) return;
-            return navigator.locks.request('innfusion-offline-sync', { ifAvailable: true }, async lock => {
-                if (!lock) return;
+            // Preparation uses this same lock. Wait for it instead of silently skipping reconnect sync.
+            return navigator.locks.request('innfusion-offline-sync', {}, async () => {
                 syncing = true;
                 changed();
                 try {
