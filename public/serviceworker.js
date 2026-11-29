@@ -8,7 +8,7 @@ importScripts(new URL('js/offline-workspace-render.js', APP_BASE).href);
 importScripts(new URL('js/offline-inventory-data.js', APP_BASE).href);
 importScripts(new URL('js/offline-pos-data.js', APP_BASE).href);
 importScripts(new URL('js/offline-sales-orders-data.js', APP_BASE).href);
-const CACHE = 'innfusion-shell-v32:' + APP_BASE.pathname;
+const CACHE = 'innfusion-shell-v38:' + APP_BASE.pathname;
 const SHELL = ['offline.html', 'css/offline.css', 'js/offline-store.js', 'js/offline-sales-orders-data.js', 'js/offline-sales-orders.js',
     'js/sync-manager.js', 'js/offline-handler.js', 'js/offline-catalogue.js',
     'js/offline-dashboard.js', 'js/offline-dashboard-policy.js', 'js/offline-dashboard-data.js',
