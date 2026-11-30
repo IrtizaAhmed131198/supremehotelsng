@@ -55,9 +55,9 @@ class OfflineSalesOrders
         $config['actions'] = str_replace('987654321', '__SO_ID__', SellController::offlineSalesOrderActions($order));
         return $config;
     }
-    private static function emptyDetail($actor): string
+    public static function emptyDetail($actor, string $type = 'sales_order', string $status = 'ordered'): string
     {
-        $order = new Transaction(['id' => 987654321, 'type' => 'sales_order', 'status' => 'ordered', 'transaction_date' => now(), 'invoice_no' => '',
+        $order = new Transaction(['id' => 987654321, 'type' => $type, 'status' => $status, 'transaction_date' => now(), 'invoice_no' => '',
             'total_before_tax' => 0, 'discount_type' => 'fixed', 'discount_amount' => 0, 'shipping_address' => '', 'shipping_charges' => 0, 'round_off_amount' => 0, 'final_total' => 0]);
         $order->setAttribute('shipping_address', '');
         $order->id = 987654321;
@@ -69,13 +69,13 @@ class OfflineSalesOrders
             'shipping_status_colors' => [], 'is_warranty_enabled' => false, 'activities' => collect(), 'statuses' => Transaction::sales_order_statuses(true),
             'status_color_in_activity' => Transaction::sales_order_statuses(), 'sales_orders' => null])->render()));
     }
-    public static function productDetail($product, $variation): string
+    public static function productDetail($product, $variation, string $type = 'sales_order'): string
     {
         $line = new \App\TransactionSellLine(['quantity' => 1, 'so_quantity_invoiced' => 0, 'unit_price_before_discount' => 0, 'unit_price_inc_tax' => 0, 'item_tax' => 0, 'line_discount_amount' => 0, 'line_discount_type' => 'fixed']);
         $line->setRelation('product', $product); $line->setRelation('variations', $variation);
         foreach (['warranties', 'modifiers'] as $relation) $line->setRelation($relation, collect());
         foreach (['sub_unit', 'lot_details', 'service_staff'] as $relation) $line->setRelation($relation, null);
-        $order = new Transaction(['type' => 'sales_order']); $order->setRelation('sell_lines', collect([$line]));
+        $order = new Transaction(['type' => $type]); $order->setRelation('sell_lines', collect([$line]));
         $html = view('sale_pos.partials.sale_line_details', ['sell' => $order, 'pos_settings' => json_decode(session('business.pos_settings', '{}'), true) ?: [], 'is_warranty_enabled' => false, 'taxes' => []])->render();
         preg_match_all('/<tr\b[^>]*>[\s\S]*?<\/tr>/i', $html, $rows);
         return $rows[0][1] ?? '';

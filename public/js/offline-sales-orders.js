@@ -125,7 +125,7 @@
         if (path === 'sells/pos/get-reward-details') return ['rewards'];
         return null;
     }
-    async function detail(record, cfg) {
+    async function detail(record, cfg, collection = 'sales-order-products') {
         if (!record) throw new Error('This order is not downloaded.');
         const html = (record.detail_html || cfg.detail)?.replace(/__SO_ID__/g, escape(record.id)); if (!html) throw new Error('The order view has not been prepared.');
         if (!record.pending_operation && !record.form) return html;
@@ -142,7 +142,7 @@
         if (table && record.form?.products) {
             const header = table.querySelector('tr').cloneNode(true); table.replaceChildren(header); let index = 0;
             for (const line of Object.values(record.form.products)) {
-                const product = (await offlineStore.get('sales-order-products', line.variation_id + ':' + record.location_id))?.data.record;
+                const product = (await offlineStore.get(collection, line.variation_id + ':' + record.location_id))?.data.record;
                 if (!product?.detail_row) throw new Error('The order product view has not been prepared.');
                 const row = document.createElement('tbody'); row.innerHTML = product.detail_row;
                 const quantity = number(line.quantity, cfg), price = number(line.unit_price, cfg), discount = number(line.line_discount_amount, cfg);
@@ -225,5 +225,5 @@
         await offlineStore.put('sales-order-results', item.id, { entityId, record: result.record }, 'business', owner.scope); return result;
     }
     for (const name of ['create', 'update', 'delete', 'status']) syncManager.register('salesOrder.' + name, send);
-    window.offlineSalesOrders = { save, action, read, send, handlesForm: form => Boolean(page() && (local() || document.documentElement.dataset.offlineProductPage === 'true' || page().id?.startsWith('local-')) && ['add_sell_form', 'edit_sell_form', 'update_so_status_form'].includes(form.id)), canRead: settings => Boolean(kind(settings) && local()) };
+    window.offlineSalesOrders = { save, action, read, send, detail, handlesForm: form => Boolean(page() && (local() || document.documentElement.dataset.offlineProductPage === 'true' || page().id?.startsWith('local-')) && ['add_sell_form', 'edit_sell_form', 'update_so_status_form'].includes(form.id)), canRead: settings => Boolean(kind(settings) && local()) };
 })();

@@ -2,6 +2,9 @@
 @section('title', __('lang_v1.sell_return'))
 
 @section('content')
+@if(!empty($offlineReturnRecord))
+<script type="application/json" id="offline_return_record">@json($offlineReturnRecord)</script>
+@endif
 
 <!-- Content Header (Page header) -->
 <section class="content-header no-print">

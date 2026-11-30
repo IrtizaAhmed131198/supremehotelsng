@@ -33,3 +33,5 @@ tests/fixtures/offline-pos-browser.php
 tests/offline/pos.cjs
 tests/offline/workspace.cjs
 tests/offline/sync-reconnect.cjs
+tests/offline/drafts.cjs
+tests/offline/pos-actions.cjs

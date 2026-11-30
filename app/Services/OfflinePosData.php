@@ -144,7 +144,7 @@ class OfflinePosData
             'enable_stock' => (int) $product->enable_stock, 'selling_price' => $variation->sell_price_inc_tax,
             'qty_available' => (float) DB::table('variation_location_details')->where('variation_id', $variation->id)->where('location_id', $locationId)->value('qty_available'), 'stockVerifiedAt' => now()->getTimestampMs()];
     }
-    public static function products(Request $request, int $start, bool $salesOrder = false): array
+    public static function products(Request $request, int $start, bool $salesOrder = false, bool $directDraft = false): array
     {
         $actor = $request->user(); $locations = BusinessLocation::where('business_id', $actor->business_id)->active();
         if ($actor->permitted_locations() !== 'all') $locations->whereIn('id', $actor->permitted_locations());
@@ -165,7 +165,7 @@ class OfflinePosData
             $record['qty_available'] = (float) DB::table('variation_location_details')->where('variation_id', $variation->id)->where('location_id', $location)->value('qty_available');
             $record['group_prices'] = $variation->group_prices->whereIn('price_group_id', $groups)->pluck('price_inc_tax', 'price_group_id')->all();
             foreach ($groups as $group) {
-                $output = self::read($request, SellPosController::class, 'getProductRow', [$variation->id, $location], ['product_row' => 987654320, 'quantity' => 1, 'price_group' => $group, 'is_draft' => 'true', 'is_sales_order' => $salesOrder ? 'true' : 'false', 'is_direct_sell' => $salesOrder ? 'true' : 'false']);
+                $output = self::read($request, SellPosController::class, 'getProductRow', [$variation->id, $location], ['product_row' => 987654320, 'quantity' => 1, 'price_group' => $group, 'is_draft' => 'true', 'is_sales_order' => $salesOrder ? 'true' : 'false', 'is_direct_sell' => $salesOrder || $directDraft ? 'true' : 'false']);
                 if (!empty($output['success'])) { $output['html_content'] = str_replace('987654321', '__POS_ROW__', $output['html_content']); if (isset($output['html_modifier'])) $output['html_modifier'] = str_replace('987654321', '__POS_ROW__', $output['html_modifier']); $record['rows'][$group] = $output; }
             }
             $display = clone $variation; $display->name = $product->name; $display->variation = $variation->name; $display->type = $product->type; $display->product_image = $product->image;
@@ -173,7 +173,7 @@ class OfflinePosData
             $record['suggestion'] = view('sale_pos.partials.product_list', ['products' => collect([$display]), 'show_prices' => false])->render();
             $featured = BusinessLocation::findOrFail($location)->featured_products ?? [];
             if (in_array($variation->id, $featured)) $record['featured'] = view('sale_pos.partials.featured_products', ['featured_products' => collect([$variation])])->render();
-            if ($salesOrder) $record['detail_row'] = OfflineSalesOrders::productDetail($product, $variation);
+            if ($salesOrder || $directDraft) $record['detail_row'] = OfflineSalesOrders::productDetail($product, $variation, $salesOrder ? 'sales_order' : 'sell');
             $record['version'] = hash('sha256', json_encode($record, JSON_THROW_ON_ERROR)); $records[] = ['offline_meta' => $record];
         }
         return ['data' => $records, 'recordsFiltered' => $total];

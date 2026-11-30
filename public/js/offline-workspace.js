@@ -4,20 +4,31 @@
     const base = window.OfflineConfig?.baseUrl || new URL('./', document.baseURI).href;
     const MAX_REQUESTS = 4, DEADLINE = 60000;
     let running = false, reconnect = false, resumeTimer;
-    const allowed = new Set(['party-records', 'customerGroup-records', 'unit-records', 'brand-records', 'category-records', 'variation-records', 'price-group-records', 'warranty-records', 'product-table', 'user-table', 'inventory-records', 'inventory-products', 'pos-records', 'pos-products', 'pos-customers', 'sales-order-records', 'sales-order-products']);
+    const allowed = new Set(['party-records', 'customerGroup-records', 'unit-records', 'brand-records', 'category-records', 'variation-records', 'price-group-records', 'warranty-records', 'product-table', 'user-table', 'inventory-records', 'inventory-products', 'pos-records', 'pos-products', 'pos-customers', 'sales-order-records', 'sales-order-products', 'draft-products', 'draft-records']);
     async function active(owner) { if (!navigator.onLine || !offlineApp.connected || (await offlineStore.identity()).scope !== owner.scope) throw new Error('Workspace preparation paused.'); }
     async function request(path, owner, data, deadline) {
+        const slot = (await offlineStore.get('workspace', 'request-slot'))?.data;
+        const wait = Math.max(0, (slot?.nextAt || 0) - Date.now());
+        if (wait) await new Promise(resolve => setTimeout(resolve, wait));
+        await active(owner);
+        await offlineStore.put('workspace', 'request-slot', { nextAt: Date.now() + 7000 }, 'business', owner.scope);
         await active(owner); const time = Math.min(25000, deadline - Date.now()); if (time <= 0) throw new Error('Workspace preparation budget reached.');
         const abort = new AbortController(), timer = setTimeout(() => abort.abort(), time);
         try {
             const response = await fetch(new URL(path, base).href, { method: data ? 'POST' : 'GET', credentials: 'same-origin', redirect: 'error', cache: 'no-store', signal: abort.signal,
                 headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': offlineApp.csrfToken || '', 'X-Offline-User': owner.userId, 'X-Offline-Business': owner.businessId }, body: data ? JSON.stringify(data) : undefined });
+            if (response.status === 429) {
+                const header = response.headers.get('Retry-After');
+                const delay = Math.max(60000, /^\d+$/.test(header || '') ? Number(header) * 1000 : Date.parse(header || '') - Date.now() || 0);
+                await offlineStore.put('workspace', 'request-slot', { nextAt: Date.now() + delay }, 'business', owner.scope);
+                const error = new Error('Workspace rate limit reached; download will resume after the server cooldown.'); error.retryAfter = delay; throw error;
+            }
             if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) throw new Error('Workspace download failed (' + response.status + ').');
             const result = await response.json(); await active(owner); return result;
         } finally { clearTimeout(timer); }
     }
     async function assets(bundle, owner, deadline) {
-        const cache = await caches.open('innfusion-dashboard-assets-v3:' + new URL(base).pathname + ':' + encodeURIComponent(owner.scope)), urls = new Set();
+        const cache = await caches.open('innfusion-dashboard-assets-v5:' + new URL(base).pathname + ':' + encodeURIComponent(owner.scope)), urls = new Set();
         for (const html of [...Object.values(bundle.pages), ...Object.values(bundle.pos?.modals || {})]) {
             if (/\bid=["']email_body["']/.test(html)) for (const path of ['js/skins/ui/oxide/skin.min.css', 'js/skins/ui/oxide/content.min.css', 'js/skins/content/default/content.min.css', 'js/icons/default/icons.min.js']) urls.add(new URL(path, base).href);
             const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -99,10 +110,10 @@
     async function start() {
         if (running || !navigator.onLine || !window.offlineApp?.connected || !offlineApp.workspaceRevision || !navigator.locks || !navigator.serviceWorker) return;
         clearTimeout(resumeTimer);
-        running = true; let remaining = false;
+        running = true; let remaining = false, resumeDelay = 1500;
         try {
             await navigator.locks.request('innfusion-offline-workspace', { ifAvailable: true }, async lock => {
-                if (!lock) return;
+                if (!lock) { remaining = true; resumeDelay = 7000; return; }
                 const owner = await offlineStore.identity(), deadline = Date.now() + DEADLINE;
                 await navigator.serviceWorker.ready;
                 let bundle = (await offlineStore.get('workspace', 'templates'))?.data;
@@ -123,7 +134,9 @@
                     offlineApp.workspaceStatus = 'Synchronizing offline records (' + (round + 1) + '/' + MAX_REQUESTS + ').'; await offlineApp.render();
                     await navigator.locks.request('innfusion-offline-sync', async () => {
                         // Persist the POS catalogue before preparing unrelated sale actions/modules.
-                        const priority = ['pos/products', 'pos/customers'].find(path => Object.hasOwn(progress.cursors, path));
+                        const draftPage = window.offlineDashboardPolicy?.draftRoute?.(window.location?.href || document.baseURI, base);
+                        const order = draftPage ? ['drafts/products', 'drafts/customers', 'pos/products', 'pos/customers'] : ['pos/products', 'pos/customers', 'drafts/products', 'drafts/customers'];
+                        const priority = order.find(path => Object.hasOwn(progress.cursors, path));
                         const cursors = priority ? { [priority]: progress.cursors[priority] } : progress.cursors;
                         const response = await request('offline/workspace/state', owner, { cursors, known }, deadline);
                         for (const [path, batch] of Object.entries(response.modules || {})) {
@@ -146,11 +159,11 @@
                 remaining = !progress.complete;
                 offlineApp.workspaceStatus = Object.keys(bundle.errors || {}).length || bundle.pos?.errors?.length ? 'Some offline forms need an online refresh.' : progress.complete ? 'Offline pages and saved data ready.' : 'Offline pages ready; downloading remaining records.';
             });
-        } catch (error) { offlineApp.workspaceStatus = 'Offline preparation paused; next online visit resumes it.'; offlineApp.workspaceError = error.message; }
+        } catch (error) { offlineApp.workspaceStatus = error.retryAfter ? 'Offline download paused for rate limit; it will resume automatically.' : 'Offline preparation paused; next online visit resumes it.'; offlineApp.workspaceError = error.message; if (error.retryAfter) { remaining = true; resumeDelay = error.retryAfter; } }
         finally {
             running = false; if (window.offlineApp) await offlineApp.render();
             // Yield between bounded batches, then finish preparing this visit's data.
-            if (remaining && navigator.onLine && offlineApp.connected) resumeTimer = setTimeout(start, 1500);
+            if (remaining && navigator.onLine && offlineApp.connected) resumeTimer = setTimeout(start, resumeDelay);
         }
     }
     const local = () => !navigator.onLine || offlineApp.networkState === 'offline' || (document.documentElement.dataset.offlineProductPage === 'true' && !offlineApp.connected);

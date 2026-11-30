@@ -1788,7 +1788,8 @@ function pos_product_row(variation_id = null, purchase_line_id = null, weighing_
         }
 
         if (window.offlinePos?.isLocal()) {
-            offlinePos.productRow(requestUrl, requestData).then(handleProductRowResult).catch(function(error) {
+            const productRows = window.offlineDrafts?.onPage() ? offlineDrafts : offlinePos;
+            productRows.productRow(requestUrl, requestData).then(handleProductRowResult).catch(function(error) {
                 toastr.error(error.message); $('input#search_product').focus().select();
             });
             return;

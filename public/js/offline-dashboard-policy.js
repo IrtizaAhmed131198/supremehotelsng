@@ -22,7 +22,16 @@
             const match = path.match(/^sells\/(\d+|local-[a-f0-9-]+)(\/edit)?$/);
             return match ? { kind: match[2] ? 'edit' : 'detail', id: match[1] } : null;
         },
+        draftRoute(value, base) {
+            const url = new URL(value, base), app = new URL(base);
+            return url.origin === app.origin && url.pathname === new URL('sells/create', base).pathname && url.searchParams.get('status') === 'draft' && !url.searchParams.get('sale_type');
+        },
+        draftListRoute(value, base) {
+            const url = new URL(value, base), app = new URL(base);
+            return url.origin === app.origin && url.pathname.replace(/\/$/, '') === new URL('sells/drafts', base).pathname;
+        },
         moduleRoute(value, base) {
+            if (this.draftRoute(value, base) || this.draftListRoute(value, base)) return true;
             return ['salesOrderRoute', 'posRoute', 'inventoryRoute', 'productRoute', 'userRoute', 'directoryRoute', 'variationRoute', 'priceGroupRoute', 'unitRoute', 'categoryRoute', 'brandRoute', 'warrantyRoute'].some(name => Boolean(this[name](value, base)));
         },
         directoryRoute(value, base) {

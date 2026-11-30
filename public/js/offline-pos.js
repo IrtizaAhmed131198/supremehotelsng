@@ -471,7 +471,7 @@
         finally { clearTimeout(timer); }
         if ((await offlineStore.identity()).scope !== owner.scope) throw new Error('The active account changed.');
         if (response.status === 401) { await offlineStore.lock(); throw new Error('Sign in online again.'); }
-        if (!response.ok) return { accepted: false, conflict: [403, 404, 409, 422].includes(response.status), errorCode: response.status === 422 ? 'validation' : String(response.status), errors: result.errors, message: result.message || 'POS synchronization failed. Your sale remains saved.' };
+        if (!response.ok) return { accepted: false, conflict: [403, 404, 409, 422].includes(response.status), errorCode: response.status === 422 ? 'validation' : result.errorCode || String(response.status), errors: result.errors, message: result.message || 'POS synchronization failed. Your sale remains saved.' };
         if (result.accepted !== true || result.operationId !== item.id || !Number.isInteger(result.record?.id) || result.record.id < 1 || (payload.targetId && payload.targetId !== result.record.id) ||
             (item.type === 'pos.delete' ? result.record.deleted !== true : !/^[a-f0-9]{64}$/.test(result.record.version || ''))) return { accepted: false, message: 'A matching sale confirmation is required. Your entry remains saved.' };
         if (result.record.deleted) await offlineStore.put('pos-deletions', String(result.record.id), { id: result.record.id }, 'business', owner.scope);

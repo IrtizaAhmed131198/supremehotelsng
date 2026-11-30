@@ -171,6 +171,23 @@
         } catch (error) { /* The signed-in scope may be locked. */ }
     }
     window.addEventListener('offline:changed', report);
+    let originalReturnPage;
+    async function captureReturnPage() {
+        if (!onPage() || local() || document.documentElement.dataset.offlineProductPage === 'true') return;
+        const node = document.getElementById('offline_return_record'); if (!node) return;
+        originalReturnPage ||= offlinePosData.stripSecrets(document.documentElement.outerHTML.replace(/<html\b/i, '<html data-offline-product-page="true"').replace(/<meta\b(?=[^>]*name=["']csrf-token["'])[^>]*>/gi, tag => tag.replace(/content=["'][^"']*["']/i, 'content=""')));
+        try {
+            const owner = await offlineStore.identity(), record = JSON.parse(node.textContent);
+            if (String(record.business_id) !== owner.businessId) return;
+            const old = (await offlineStore.get('pos-records', String(record.id)))?.data.record;
+            if ((await offlineStore.pending()).some(item => item.payload?.targetId === record.id)) return;
+            const html = originalReturnPage;
+            await offlineStore.put('pos-records', String(record.id), { record: { ...old, ...record, action_views: { ...old?.action_views, return: html } } }, 'business', owner.scope);
+        } catch (error) { /* Preserve native online return behavior when storage is locked. */ }
+    }
+    if (document.readyState === 'loading') document.addEventListener?.('DOMContentLoaded', captureReturnPage, { once: true });
+    else captureReturnPage();
+    window.addEventListener('offline:connected', captureReturnPage);
     if (window.jQuery) jQuery(report);
     window.offlinePosActions = { canRead: settings => Boolean(local() && route(settings)), handlesForm: form => Boolean(onPage() && local() && ['edit_shipping_form', 'send_notification_form', 'sell_return_form'].includes(form.id)),
         save: (type, id, form) => lock(() => save(type, id, form)), read, send, route };

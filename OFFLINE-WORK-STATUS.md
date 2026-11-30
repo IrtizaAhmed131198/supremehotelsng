@@ -1,6 +1,6 @@
 # Offline Work — Scope aur Current Status
 
-Last reviewed: 28 November 2026
+Last reviewed: 29 November 2026
 Project: `supremehotelsng`
 
 ## Maqsad
@@ -21,6 +21,7 @@ Yeh document current working tree ke code ki bunyaad par banaya gaya hai. POS cr
 | POS | Product/customer search, category/brand filters, cart, cash/credit/multiple payments, draft/quotation/suspend, create/update/delete queue aur register/version checks |
 | POS supporting controls | Staff referral lookup, prepared service forms, saved rewards display, quick customer/product dependencies, incoming stock, expense queue aur deferred register closing |
 | POS list actions | Native View/Payments/Invoice URL snapshots; Delete, Shipping, Sell Return, invoice activation aur email/SMS notification ki offline queue |
+| Direct Draft Create | `sells/create?status=draft`: prepared native form, product/customer search, local draft queue aur idempotent reconnect sync |
 | Sales Orders | Existing create/list/view/edit/delete, filters, product/customer lookup, local order IDs aur permitted status updates; reconnect par idempotent server sync |
 | Inventory Requests | Create/update/delete, approve aur accept operations ki sync handling |
 | Users | Offline forms/data aur dedicated user synchronization |
@@ -120,7 +121,7 @@ Automated results aur migration status neeche POS update section mein record hai
 - Add Expense prepared original modal use karta hai. Expense amount, location aur payments validate hote hain aur unique operation ID ke saath synchronize hote hain.
 - Register details last downloaded snapshot ke taur par dikhte hain. Register closing local queue mein save hoti hai aur us register ki pending sales/expenses confirm hone tak server close request wait karti hai. Closing queue hone ke baad nayi offline sales/expenses block hoti hain.
 - Offline preparation chaar batches ke baad short pause leti hai aur isi online visit mein remaining records automatically download karti rehti hai. Network failure par retry loop nahi chalti.
-- Product suggestion images ke assets preparation mein include hote hain. Current shell/workspace version `37` aur asset cache version `3` hai.
+- Product suggestion images ke assets preparation mein include hote hain. Current shell/workspace version `43` aur asset cache version `4` hai.
 
 ### Supporting Sync Endpoints
 
@@ -153,7 +154,7 @@ Automated results aur migration status neeche POS update section mein record hai
 
 - JavaScript suite: `tests/offline/*.cjs`.
 - Backend suite: `php artisan test --filter=Offline`, isolated test database ke saath.
-- Current available JavaScript suite: **170 passed, 0 failed**.
+- Current available JavaScript suite: **182 passed, 0 failed**.
 - Current POS preparation regression tests: **2 backend tests passed**. Earlier **135 backend tests** wala result previous working-tree snapshot ka tha; current complete backend suite ke liye yeh result claim nahi hai.
 - `offline_operations` migration application database mein **Ran**, batch **23** report hui; koi nayi migration apply nahi ki gayi.
 - Actual authenticated browser session, printer aur physical network disconnect is session mein verify nahi hue.
@@ -270,6 +271,42 @@ Existing dropdown, buttons, modals aur forms ka native markup use hota hai. Is u
 - Serialized `enable_stock: "0"` ko boolean truthy samajh kar stock check karne ka edge case normalize hua. Stock-enabled products ki reservation/stock checks bypass nahi hui.
 - New zero-stock and stock-disabled regressions passed; existing pending-sale test now also verifies exact quantity breakdown. **170 JavaScript tests passed**. Exact affected product ki naam/SKU/quantity user se pending hai; user's actual IndexedDB/pending queue directly inspect nahi hui.
 
+### Sell return offline aur purchase-allocation conflict (29 November 2026)
+
+- Online visited native POS return form ab scoped `pos-records` mein original markup/return version ke saath capture hoti hai. Naye confirmed offline POS sale ke sync response mein bhi native return form prepare hoti hai. Isliye sale-list batch complete hone par hi depend nahi karna parta. Koi visible UI control/layout change nahi hua.
+- Isolated Chrome check passed: `sell-return/add/1561` network-offline mode mein open hua, transaction identity verify hui aur refresh par native form restore hua. Refund submit nahi kiya gaya. POS refresh, SKU/name search, pagination aur tile cart insertion regressions bhi passed. Chrome ka ek nonblocking audio-autoplay warning separate record hua; functional JavaScript errors zero thay.
+- Live read-only diagnosis, SKU `0117`, variation `117`, location `20`: displayed quantity **10**, received opening-stock purchase line **495** quantity **0**, allocated quantity **0**, available purchase allocation **0**. Log stacktrace POS `store` -> `mapPurchaseSell` se hai, return save se nahi. Yeh physical-stock vs opening-stock inconsistency code bypass se solve nahi ki gayi.
+- PurchaseSellMismatch ab offline sync endpoint se HTTP **409**, `errorCode: stock_mapping` return karta hai. Sale queue mein rehti hai; automatic repeated retry skip hoti hai. Stock/purchase mapping repair ke baad same operation explicitly retry ho sakti hai.
+- New backend regressions **2 passed**: mismatch par sale/payment/register/ledger rollback, aur confirmed POS sale ke response mein original return form/version. Combined JS suite **173 passed**; online return capture aur client mapping-conflict preservation included.
+- Actual physical quantity user se pending hai. Inventory, opening-stock, payments ya refunds mein production writes nahi ki gayin. Stock records ko correct karna aur rejected sale ko successfully synchronize karna abhi is confirmation par depend karta hai.
+
+### Direct draft create offline (29 November 2026)
+
+- Exact existing route `sells/create?status=draft` native Blade template use karti hai; koi visible control/layout change nahi. `direct_sell.access` permission required hai. Quotations, Sales Orders aur final sales is adapter mein capture nahi hote.
+- Draft-specific `draft-products` rows direct-sale price/discount permissions se prepare hoti hain; customers scoped `pos-customers` se read hote hain. Product name/SKU search aur native product-row insertion offline work karte hain.
+- `draft.create` operation IndexedDB queue mein save hoti hai. Same form par unattempted save update hota hai; unknown outcomes editable nahi; acknowledged form ko dobara submit karke duplicate draft nahi banta. Refresh ke baad saved operation queue mein rehti hai.
+- Reconnect endpoint `/offline/drafts/sync` native sale engine ko `type=sell`, `status=draft`, `is_direct_sale=1` ke saath use karta hai. Cash register required nahi, physical stock deduct nahi hota, hidden payment defaults post nahi hote. UUID/fingerprint ledger duplicate sync rokta hai; scope, permission, products, totals aur customer server par revalidate hote hain.
+- Card credentials/files aur unsupported recurring/reward/order-conversion options online save require karte hain. Yeh addition draft **create** aur sync ke liye hai; existing draft list/edit/finalization ka naya offline CRUD claim nahi.
+- Workspace module count ki validated bound 32 hai (authorized module allowlist still enforced). Draft collection preparation 7-second workspace pacing aur 429 cooldown reuse karti hai. Asset cache v4 updated native `pos.js` ke draft row dispatch ko prepare karti hai.
+- Tests: **4 dedicated JS draft tests**, full available **178 JS passed**, **2 focused backend native draft tests passed**. Native engine duplicate acknowledgement, zero stock/register/payment effects aur final/card rejection cover hain.
+- Isolated Chrome native screen check passed: offline draft route open, product search/cart insertion, native submit local save aur page refresh ke baad queued draft present. Koi production draft/payment/stock write nahi hua; browser test session/backend transport fixtures use karta hai. Existing POS/return browser regression bhi pass hui; nonblocking Chrome audio warnings separately counted hain.
+- Online reload/preparation once required hai. Successful synchronization ke baad draft normal online draft listing mein native record ke taur par available hota hai.
+
+### Direct draft page opening fallback (29 November 2026)
+
+- Online visited `sells/create?status=draft` apna scoped native HTML `draft-pages` mein capture karti hai. Page mein nonvisual draft config embedded hai, isliye full workspace template bundle available na hone par bhi previously visited page offline open ho sakti hai.
+- Service worker authenticated owner-header response ko bhi isi dedicated collection mein save karta hai. CSRF aur payment credentials snapshot se strip hote hain. Account scope/expiry checks unchanged hain; koi naya visible control nahi.
+- Browser integration check passed after deliberately removing `workspace/templates` from the isolated profile: native draft page loaded offline from its own snapshot. Existing product search/save/refresh tests also passed; zero functional JS errors, two nonblocking audio-autoplay warnings.
+- Combined JS tests **179 passed**. New regression verifies snapshot token redaction and page-config save without the workspace bundle. Product/customer datasets still need their own preparation; page fallback missing reference data invent nahi karti.
+- Updated code ko download karne aur snapshot banane ke liye exact draft route ek baar online open/reload karein; phir normal offline refresh karein. User's everyday browser storage test mein clear nahi hui.
+
+### Draft search preparation scheduling (29 November 2026)
+
+- Active draft page ab `drafts/products` aur `drafts/customers` pehle download karti hai; POS ka poora catalogue pehle complete hone ka wait nahi. Existing 7-second pacing aur 429 cooldown unchanged hain.
+- Doosre tab ke workspace lock busy hone par preparation silently skip nahi hoti; 7 seconds baad dobara lock try hota hai, bina duplicate API request ke.
+- Empty/unprepared location dataset par search explicit preparation error deti hai; unmatched search term par normal empty results. Name/SKU/variation matching supported hai. Missing data ko fake products ya incompatible POS product rows se replace nahi kiya gaya.
+- New search, draft-first priority aur busy-tab retry regressions passed. Full available JS suite **182 passed**. User browser ka actual downloaded dataset directly inspect nahi hua; product data download ke liye draft route online open rehna zaroori hai.
+
 ### Browser Acceptance Checklist
 
 - [ ] Online login ke baad workspace aur required data preparation complete ho.
@@ -281,6 +318,15 @@ Existing dropdown, buttons, modals aur forms ka native markup use hota hai. Is u
 - [ ] Logout, account switch aur offline expiry mein access checks verify hon.
 - [ ] Multiple tabs se duplicate sync na ho.
 - [ ] POS register change/closure aur product image limitation ka flow verify ho.
+
+### Drafts list, View and Delete offline (29 November 2026)
+
+- `sells/drafts` uses the original `sale_pos.draft` page, DataTable, filters and action menu. No visible UI additions or layout changes. Workspace revision/shell v44 and asset cache v5 prepare this page and `draft-records` for offline navigation and refresh.
+- Downloaded drafts are scoped to business, permitted locations and draft view-all/view-own permissions. Native `SellController.show` HTML supplies View. Pending device drafts overlay the same table after refresh; their View reuses the existing native modal and direct-draft product detail rows. Dates from the native form are normalized for filtering/sorting.
+- Deleting an unattempted local draft removes its queued create. Attempted saves with uncertain outcomes require confirmation first. Downloaded draft deletions queue as `draft.delete`, hide locally, then synchronize through `/offline/drafts/sync`.
+- Server deletion rechecks active account, draft view/delete permissions, business/location/ownership, type/status and exact record version under a transaction lock. Native `TransactionUtil.deleteSale` applies deletion without restoring draft stock. UUID/fingerprint ledger makes retries idempotent. Paid drafts and quotations require online review.
+- Existing Edit/Print/Convert actions are preserved; this addition covers the requested list, View and Delete only. One online visit with workspace/data preparation is required before offline use.
+- Verification: **184 JavaScript tests passed**, **5 focused backend draft tests passed**. Isolated Chrome passed native list opening/refresh, local and downloaded draft View, local cancellation and downloaded delete queuing, with zero functional runtime errors. Existing POS create/search/refresh, return form and draft create regressions also passed. No production draft deletion, sale, payment, refund or stock writes were performed by these browser checks.
 
 ## Handover Status
 

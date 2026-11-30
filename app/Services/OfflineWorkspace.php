@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\{Cache, Facade, URL};
 
 class OfflineWorkspace
 {
-    const VERSION = 38;
+    const VERSION = 44;
 
     public static function productForm(\App\Product $product): array
     {
@@ -54,6 +54,10 @@ class OfflineWorkspace
             $out['sales-order'] = ['path' => 'sales-order', 'controller' => \App\Http\Controllers\SalesOrderController::class, 'collection' => 'sales-order-records', 'meta' => 'offline_meta', 'params' => [], 'salesOrderData' => true];
             foreach (['products', 'customers'] as $kind) $out['sales-order/'.$kind] = ['path' => 'sales-order/'.$kind, 'controller' => null, 'collection' => $kind === 'customers' ? 'pos-customers' : 'sales-order-products', 'meta' => 'offline_meta', 'params' => [], 'dataOnly' => true, 'salesOrderData' => true];
         }
+        if ($user->can('direct_sell.access')) {
+            foreach (['products', 'customers'] as $kind) $out['drafts/'.$kind] = ['path' => 'drafts/'.$kind, 'controller' => null, 'collection' => $kind === 'products' ? 'draft-products' : 'pos-customers', 'meta' => 'offline_meta', 'params' => [], 'dataOnly' => true, 'draftData' => true];
+        }
+        if (OfflineDrafts::permissions($user)['view']) $out['sells/drafts'] = ['path' => 'sells/drafts', 'controller' => \App\Http\Controllers\SellController::class, 'method' => 'getDrafts', 'collection' => 'draft-records', 'meta' => 'offline_meta', 'params' => [], 'draftList' => true];
         return $out;
     }
 
@@ -89,7 +93,7 @@ class OfflineWorkspace
             $pages = []; $errors = []; $user = $request->user();
             foreach ($this->modules($user) as $module) {
                 if (!empty($module['dataOnly'])) continue;
-                try { $pages[$module['path']] = $this->sanitize($this->read($request, $module)); }
+                try { $pages[$module['path']] = $this->sanitize($this->read($request, $module, $module['method'] ?? 'index')); }
                 catch (\Throwable $e) { report($e); $errors[$module['path']] = 'This module template could not be prepared.'; }
             }
             foreach ([['products/create', ProductController::class, 'create', [], 'product.create'], ['products/quick_add', ProductController::class, 'quickAdd', [], 'product.create'], ['products/__record__/edit', ProductController::class, 'edit', [0], 'product.update'],
@@ -109,12 +113,23 @@ class OfflineWorkspace
                     if ($user->can('so.create')) $pages['sells/create?sale_type=sales_order'] = $this->sanitize($this->read($request, ['path' => 'sells/create', 'controller' => \App\Http\Controllers\SellController::class, 'params' => ['sale_type' => 'sales_order']], 'create'));
                 } catch (\Throwable $e) { report($e); $errors['sales-order'] = 'Sales order templates could not be prepared.'; }
             }
+            $drafts = [];
+            if ($user->can('direct_sell.access')) {
+                try {
+                    $pages['sells/create?status=draft'] = $this->sanitize($this->read($request, ['path' => 'sells/create', 'controller' => \App\Http\Controllers\SellController::class, 'params' => ['status' => 'draft']], 'create'));
+                    $drafts = OfflinePosData::templates($request) + ['allowed' => true];
+                } catch (\Throwable $e) { report($e); $errors['drafts'] = 'Draft form could not be prepared.'; }
+            }
+            if (OfflineDrafts::permissions($user)['view']) {
+                try { $drafts = array_merge($drafts, OfflineDrafts::templates($user)); }
+                catch (\Throwable $e) { report($e); $errors['sells/drafts'] = 'Draft list views could not be prepared.'; }
+            }
             $permissions = []; foreach (['product', 'user'] as $type) foreach (['view', 'create', 'update'] as $action) $permissions[$type.'.'.$action] = $user->can($type.'.'.$action);
             foreach (['view', 'create', 'approve', 'accept', 'update', 'delete'] as $action) $permissions['inventory_request.'.$action] = $user->can('inventory_request.'.$action);
             $pos = []; if (OfflinePos::permissions($user)['view']) {
                 try { $pos = OfflinePosData::templates($request); } catch (\Throwable $e) { report($e); $errors['pos'] = 'POS reference data could not be prepared.'; }
             }
-            return ['revision' => $revision, 'pages' => $pages, 'errors' => $errors, 'permissions' => $permissions, 'pos' => $pos, 'salesOrders' => $salesOrders, 'settings' => ['allowedLocations' => $user->permitted_locations(), 'decimal' => session('currency.decimal_separator', '.'), 'thousand' => session('currency.thousand_separator', ','), 'quantityPrecision' => session('business.quantity_precision', 2), 'dateFormat' => session('business.date_format', 'd/m/Y')],
+            return ['revision' => $revision, 'pages' => $pages, 'errors' => $errors, 'permissions' => $permissions, 'pos' => $pos, 'salesOrders' => $salesOrders, 'drafts' => $drafts, 'settings' => ['allowedLocations' => $user->permitted_locations(), 'decimal' => session('currency.decimal_separator', '.'), 'thousand' => session('currency.thousand_separator', ','), 'quantityPrecision' => session('business.quantity_precision', 2), 'dateFormat' => session('business.date_format', 'd/m/Y')],
                 'modules' => array_values(array_map(fn ($m) => array_diff_key($m, ['controller' => true]), $this->modules($user)))];
         });
         if ($bundle['errors']) Cache::forget('offline-workspace:'.$revision);
@@ -134,7 +149,13 @@ class OfflineWorkspace
         foreach ($this->modules($user) as $path => $module) {
             if (!array_key_exists($path, $cursors)) continue;
             $start = (int) $cursors[$path];
+            if (!empty($module['draftList'])) {
+                $data = OfflineDrafts::batch($request, $start);
+            } elseif (!empty($module['draftData'])) {
+                $data = str_ends_with($path, '/products') ? OfflinePosData::products($request, $start, false, true) : OfflinePosData::batch($request, 'pos/customers', $start);
+            } else {
             $data = !empty($module['salesOrderData']) ? OfflineSalesOrders::batch($request, $path, $start) : (!empty($module['posData']) ? OfflinePosData::batch($request, $path, $start) : (!empty($module['dataOnly']) ? OfflineInventoryRequests::productsBatch($user, $start) : $this->read($request, $module, 'index', [], ['draw' => 1, 'start' => $start, 'length' => 100], true)));
+            }
             if (isset($data['error']) || !isset($data['data'], $data['recordsFiltered'])) throw new \RuntimeException('Offline records could not be read for '.$path);
             $changed = []; $ids = []; $versions = $known[$path] ?? [];
             foreach ($data['data'] as $row) {

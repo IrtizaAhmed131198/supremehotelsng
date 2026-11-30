@@ -244,6 +244,11 @@ class SellReturnController extends Controller
                             ->with(['sell_lines', 'location', 'return_parent', 'contact', 'tax', 'sell_lines.sub_unit', 'sell_lines.product', 'sell_lines.product.unit'])
                             ->find($id);
 
+        $offlineReturnRecord = null;
+        if (\App\Services\OfflinePos::scope(Transaction::query(), auth()->user())->whereKey($id)->exists()) {
+            $offlineReturnRecord = \App\Services\OfflinePos::record($sell) + ['return_version' => \App\Services\OfflinePosActions::returnVersion($sell)];
+        }
+
         foreach ($sell->sell_lines as $key => $value) {
             if (! empty($value->sub_unit_id)) {
                 $formated_sell_line = $this->transactionUtil->recalculateSellLineTotals($business_id, $value);
@@ -254,7 +259,7 @@ class SellReturnController extends Controller
         }
 
         return view('sell_return.add')
-            ->with(compact('sell'));
+            ->with(compact('sell', 'offlineReturnRecord'));
     }
 
     /**

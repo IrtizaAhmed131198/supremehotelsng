@@ -15,6 +15,12 @@ class OfflinePosController extends Controller
         $input = $request->validate(['operationId' => 'required|uuid', 'type' => ['required', Rule::in(['pos.create', 'pos.update', 'pos.delete'])],
             'targetId' => 'required_unless:type,pos.create|nullable|integer|min:1', 'version' => 'required_unless:type,pos.create|nullable|string|size:64',
             'registerId' => 'required|integer|min:1', 'form' => 'sometimes|array|max:200']);
-        return response()->json($pos->synchronize($actor, $input))->header('Cache-Control', 'private, no-store');
+        try {
+            return response()->json($pos->synchronize($actor, $input))->header('Cache-Control', 'private, no-store');
+        } catch (\App\Exceptions\PurchaseSellMismatch $e) {
+            // The surrounding transaction has rolled back. Repeating this unchanged request cannot repair inventory.
+            return response()->json(['accepted' => false, 'operationId' => $input['operationId'], 'errorCode' => 'stock_mapping',
+                'message' => $e->getMessage().' The sale remains on this device. Reconcile purchase/opening-stock allocation at this location before retrying.'], 409)->header('Cache-Control', 'private, no-store');
+        }
     }
 }

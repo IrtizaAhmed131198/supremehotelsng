@@ -21,7 +21,7 @@ class OfflineWorkspaceController extends Controller
     public function state(Request $request, OfflineWorkspace $workspace)
     {
         $this->actor($request);
-        $data = $request->validate(['cursors' => 'required|array|max:20', 'cursors.*' => 'integer|min:0|max:100000', 'known' => 'sometimes|array|max:20',
+        $data = $request->validate(['cursors' => 'required|array|max:32', 'cursors.*' => 'integer|min:0|max:100000', 'known' => 'sometimes|array|max:32',
             'known.*' => 'array|max:100000', 'known.*.*' => 'string|size:64']);
         abort_if(array_diff(array_keys($data['cursors']), array_keys($workspace->modules($request->user()))), 403, 'Offline module permissions changed.');
         return response()->json(['modules' => $workspace->batch($request, $data['cursors'], $data['known'] ?? [])])->header('Cache-Control', 'private, no-store');

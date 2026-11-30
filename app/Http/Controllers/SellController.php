@@ -1257,6 +1257,90 @@ class SellController extends Controller
      *
      * @return \Illuminate\Http\Response
      */
+    public static function offlineDraftActions($row): string
+    {
+                        $html = '<div class="btn-group">
+                                <button type="button" class="tw-dw-btn tw-dw-btn-xs tw-dw-btn-outline  tw-dw-btn-info tw-w-max dropdown-toggle"
+                                    data-toggle="dropdown" aria-expanded="false">'.
+                                    __('messages.actions').
+                                    '<span class="caret"></span><span class="sr-only">Toggle Dropdown
+                                    </span>
+                                </button>
+                                <ul class="dropdown-menu dropdown-menu-right" role="menu">
+                                    <li>
+                                    <a href="#" data-href="'.action([\App\Http\Controllers\SellController::class, 'show'], [$row->id]).'" class="btn-modal" data-container=".view_modal">
+                                        <i class="fas fa-eye" aria-hidden="true"></i>'.__('messages.view').'
+                                    </a>
+                                    </li>';
+
+                        if (auth()->user()->can('draft.update') || auth()->user()->can('quotation.update')) {
+                            if ($row->is_direct_sale == 1) {
+                                $html .= '<li>
+                                            <a target="_blank" href="'.action([\App\Http\Controllers\SellController::class, 'edit'], [$row->id]).'">
+                                                <i class="fas fa-edit"></i>'.__('messages.edit').'
+                                            </a>
+                                        </li>';
+                            } else {
+                                $html .= '<li>
+                                            <a target="_blank" href="'.action([\App\Http\Controllers\SellPosController::class, 'edit'], [$row->id]).'">
+                                                <i class="fas fa-edit"></i>'.__('messages.edit').'
+                                            </a>
+                                        </li>';
+                            }
+                        }
+
+                        $html .= '<li>
+                                    <a href="#" class="print-invoice" data-href="'.route('sell.printInvoice', [$row->id]).'"><i class="fas fa-print" aria-hidden="true"></i>'.__('messages.print').'</a>
+                                </li>';
+
+                        if (config('constants.enable_download_pdf')) {
+                            $sub_status = $row->sub_status == 'proforma' ? 'proforma' : '';
+                            $html .= '<li>
+                                        <a href="'.route('quotation.downloadPdf', ['id' => $row->id, 'sub_status' => $sub_status]).'" target="_blank">
+                                            <i class="fas fa-print" aria-hidden="true"></i>'.__('lang_v1.download_pdf').'
+                                        </a>
+                                    </li>';
+                        }
+
+                        if ((auth()->user()->can('sell.create') || auth()->user()->can('direct_sell.access')) && config('constants.enable_convert_draft_to_invoice')) {
+                            $html .= '<li>
+                                        <a href="'.action([\App\Http\Controllers\SellPosController::class, 'convertToInvoice'], [$row->id]).'" class="convert-draft"><i class="fas fa-sync-alt"></i>'.__('lang_v1.convert_to_invoice').'</a>
+                                    </li>';
+                        }
+
+                        if ($row->sub_status != 'proforma') {
+                            $html .= '<li>
+                                        <a href="'.action([\App\Http\Controllers\SellPosController::class, 'convertToProforma'], [$row->id]).'" class="convert-to-proforma"><i class="fas fa-sync-alt"></i>'.__('lang_v1.convert_to_proforma').'</a>
+                                    </li>';
+                        }
+
+                        if (auth()->user()->can('draft.delete') || auth()->user()->can('quotation.delete')) {
+                            $html .= '<li>
+                                <a href="'.action([\App\Http\Controllers\SellPosController::class, 'destroy'], [$row->id]).'" class="delete-sale"><i class="fas fa-trash"></i>'.__('messages.delete').'</a>
+                                </li>';
+                        }
+
+                        if ($row->sub_status == 'quotation') {
+                            $html .= '<li>
+                                        <a href="'.action([\App\Http\Controllers\SellPosController::class, 'copyQuotation'],[$row->id]).'"
+                                        class="copy_quotation"><i class="fas fa-copy"></i>'.
+                                        __("lang_v1.copy_quotation").'</a>
+                                    </li>
+                                    <li>
+                                        <a href="#" data-href="'.action("\App\Http\Controllers\NotificationController@getTemplate", ["transaction_id" => $row->id,"template_for" => "new_quotation"]).'" class="btn-modal" data-container=".view_modal"><i class="fa fa-envelope" aria-hidden="true"></i>' . __("lang_v1.new_quotation_notification") . '
+                                        </a>
+                                    </li>';
+
+                            $html .= '<li>
+                                        <a href="'.action("\App\Http\Controllers\SellPosController@showInvoiceUrl", [$row->id]).'" class="view_invoice_url"><i class="fas fa-eye"></i>'.__("lang_v1.view_quote_url").'</a>
+                                    </li>';
+                        }
+
+                        $html .= '</ul></div>';
+
+                        return $html;
+    }
+
     public function getDraftDatables()
     {
         if (request()->ajax()) {
@@ -1347,88 +1431,7 @@ class SellController extends Controller
 
             return Datatables::of($sells)
                  ->addColumn(
-                    'action', function ($row) {
-                        $html = '<div class="btn-group">
-                                <button type="button" class="tw-dw-btn tw-dw-btn-xs tw-dw-btn-outline  tw-dw-btn-info tw-w-max dropdown-toggle"
-                                    data-toggle="dropdown" aria-expanded="false">'.
-                                    __('messages.actions').
-                                    '<span class="caret"></span><span class="sr-only">Toggle Dropdown
-                                    </span>
-                                </button>
-                                <ul class="dropdown-menu dropdown-menu-right" role="menu">
-                                    <li>
-                                    <a href="#" data-href="'.action([\App\Http\Controllers\SellController::class, 'show'], [$row->id]).'" class="btn-modal" data-container=".view_modal">
-                                        <i class="fas fa-eye" aria-hidden="true"></i>'.__('messages.view').'
-                                    </a>
-                                    </li>';
-
-                        if (auth()->user()->can('draft.update') || auth()->user()->can('quotation.update')) {
-                            if ($row->is_direct_sale == 1) {
-                                $html .= '<li>
-                                            <a target="_blank" href="'.action([\App\Http\Controllers\SellController::class, 'edit'], [$row->id]).'">
-                                                <i class="fas fa-edit"></i>'.__('messages.edit').'
-                                            </a>
-                                        </li>';
-                            } else {
-                                $html .= '<li>
-                                            <a target="_blank" href="'.action([\App\Http\Controllers\SellPosController::class, 'edit'], [$row->id]).'">
-                                                <i class="fas fa-edit"></i>'.__('messages.edit').'
-                                            </a>
-                                        </li>';
-                            }
-                        }
-
-                        $html .= '<li>
-                                    <a href="#" class="print-invoice" data-href="'.route('sell.printInvoice', [$row->id]).'"><i class="fas fa-print" aria-hidden="true"></i>'.__('messages.print').'</a>
-                                </li>';
-
-                        if (config('constants.enable_download_pdf')) {
-                            $sub_status = $row->sub_status == 'proforma' ? 'proforma' : '';
-                            $html .= '<li>
-                                        <a href="'.route('quotation.downloadPdf', ['id' => $row->id, 'sub_status' => $sub_status]).'" target="_blank">
-                                            <i class="fas fa-print" aria-hidden="true"></i>'.__('lang_v1.download_pdf').'
-                                        </a>
-                                    </li>';
-                        }
-
-                        if ((auth()->user()->can('sell.create') || auth()->user()->can('direct_sell.access')) && config('constants.enable_convert_draft_to_invoice')) {
-                            $html .= '<li>
-                                        <a href="'.action([\App\Http\Controllers\SellPosController::class, 'convertToInvoice'], [$row->id]).'" class="convert-draft"><i class="fas fa-sync-alt"></i>'.__('lang_v1.convert_to_invoice').'</a>
-                                    </li>';
-                        }
-
-                        if ($row->sub_status != 'proforma') {
-                            $html .= '<li>
-                                        <a href="'.action([\App\Http\Controllers\SellPosController::class, 'convertToProforma'], [$row->id]).'" class="convert-to-proforma"><i class="fas fa-sync-alt"></i>'.__('lang_v1.convert_to_proforma').'</a>
-                                    </li>';
-                        }
-
-                        if (auth()->user()->can('draft.delete') || auth()->user()->can('quotation.delete')) {
-                            $html .= '<li>
-                                <a href="'.action([\App\Http\Controllers\SellPosController::class, 'destroy'], [$row->id]).'" class="delete-sale"><i class="fas fa-trash"></i>'.__('messages.delete').'</a>
-                                </li>';
-                        }
-
-                        if ($row->sub_status == 'quotation') {
-                            $html .= '<li>
-                                        <a href="'.action([\App\Http\Controllers\SellPosController::class, 'copyQuotation'],[$row->id]).'"
-                                        class="copy_quotation"><i class="fas fa-copy"></i>'.
-                                        __("lang_v1.copy_quotation").'</a>
-                                    </li>
-                                    <li>
-                                        <a href="#" data-href="'.action("\App\Http\Controllers\NotificationController@getTemplate", ["transaction_id" => $row->id,"template_for" => "new_quotation"]).'" class="btn-modal" data-container=".view_modal"><i class="fa fa-envelope" aria-hidden="true"></i>' . __("lang_v1.new_quotation_notification") . '
-                                        </a>
-                                    </li>';
-
-                            $html .= '<li>
-                                        <a href="'.action("\App\Http\Controllers\SellPosController@showInvoiceUrl", [$row->id]).'" class="view_invoice_url"><i class="fas fa-eye"></i>'.__("lang_v1.view_quote_url").'</a>
-                                    </li>';
-                        }
-
-                        $html .= '</ul></div>';
-
-                        return $html;
-                    })
+                    'action', fn ($row) => self::offlineDraftActions($row))
                 ->removeColumn('id')
                 ->editColumn('invoice_no', function ($row) {
                     $invoice_no = $row->invoice_no;

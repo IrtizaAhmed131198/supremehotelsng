@@ -168,6 +168,14 @@ class OfflinePos
             if (!is_array($output) || empty($output['success'])) $this->invalid('sale', is_array($output) ? ($output['msg'] ?? 'POS save failed.') : 'Open your cash register and verify the POS settings online.');
             $id = $sale?->id ?? $nested->attributes->get('offline_pos_transaction_id'); abort_unless($id, 500, 'The sale engine did not confirm a transaction identity.');
             $record = $action === 'delete' ? ['id' => $id, 'invoice_no' => $sale->invoice_no, 'deleted' => true] : self::record(Transaction::where('business_id', $actor->business_id)->findOrFail($id));
+            if ($action !== 'delete' && $record['status'] === 'final' && ($actor->can('access_sell_return') || $actor->can('access_own_sell_return'))) {
+                try {
+                    $confirmed = Transaction::where('business_id', $actor->business_id)->findOrFail($id);
+                    $record['return_version'] = OfflinePosActions::returnVersion($confirmed);
+                    $html = OfflinePosData::read($original, \App\Http\Controllers\SellReturnController::class, 'add', [$id]);
+                    if (is_string($html)) $record['action_views']['return'] = $html;
+                } catch (\Throwable $error) { report($error); $record['action_errors']['return'] = 'Open the return form online to prepare it on this device.'; }
+            }
             $variationIds = collect($record['lines'] ?? [])->pluck('variation_id')->merge($sale?->sell_lines->pluck('variation_id') ?? [])->unique();
             $location = $sale?->location_id ?? $form['location_id'];
             $stocks = VariationLocationDetails::where('location_id', $location)->whereIn('variation_id', $variationIds)->get(['variation_id', 'qty_available'])->map(fn ($row) => ['id' => $row->variation_id.':'.$location, 'quantity' => (float) $row->qty_available])->all();
