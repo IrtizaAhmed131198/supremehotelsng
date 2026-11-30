@@ -40,7 +40,7 @@
         },
         moduleRoute(value, base) {
             if (this.draftRoute(value, base) || this.quotationRoute(value, base) || this.quotationListRoute(value, base) || this.draftListRoute(value, base)) return true;
-            return ['salesOrderRoute', 'posRoute', 'inventoryRoute', 'productRoute', 'userRoute', 'directoryRoute', 'variationRoute', 'priceGroupRoute', 'unitRoute', 'categoryRoute', 'brandRoute', 'warrantyRoute'].some(name => Boolean(this[name](value, base)));
+            return ['discountRoute', 'salesOrderRoute', 'posRoute', 'inventoryRoute', 'productRoute', 'userRoute', 'directoryRoute', 'variationRoute', 'priceGroupRoute', 'unitRoute', 'categoryRoute', 'brandRoute', 'warrantyRoute'].some(name => Boolean(this[name](value, base)));
         },
         directoryRoute(value, base) {
             const url = new URL(value, base), app = new URL(base);
@@ -64,6 +64,10 @@
         unitRoute(value, base) {
             const url = new URL(value, base), app = new URL(base);
             return url.origin === app.origin && url.pathname.replace(/\/$/, '') === new URL('units', base).pathname;
+        },
+        discountRoute(value, base) {
+            const url = new URL(value, base), app = new URL(base);
+            return url.origin === app.origin && url.pathname.replace(/\/$/, '') === new URL('discount', base).pathname;
         },
         priceGroupRoute(value, base) {
             const url = new URL(value, base), app = new URL(base);

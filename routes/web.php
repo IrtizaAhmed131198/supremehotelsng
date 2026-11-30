@@ -102,6 +102,8 @@ Route::post('/offline/variation-templates/sync', [\App\Http\Controllers\OfflineV
     ->middleware(['auth', 'SetSessionData', 'throttle:120,1']);
 Route::post('/offline/selling-price-group/sync', [\App\Http\Controllers\OfflinePriceGroupsController::class, 'synchronize'])
     ->middleware(['auth', 'SetSessionData', 'throttle:120,1']);
+Route::post('/offline/discount/sync', [\App\Http\Controllers\OfflineDiscountsController::class, 'synchronize'])
+    ->middleware(['auth', 'SetSessionData', 'throttle:120,1']);
 Route::post('/offline/units/sync', [\App\Http\Controllers\OfflineUnitsController::class, 'synchronize'])
     ->middleware(['auth', 'SetSessionData', 'throttle:120,1']);
 Route::post('/offline/categories/sync', [\App\Http\Controllers\OfflineCategoriesController::class, 'synchronize'])

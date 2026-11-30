@@ -85,6 +85,7 @@
     <!-- /.content -->
 @stop
 @section('javascript')
+    <script type="application/json" id="offline_discount_markup">@json(\App\Services\OfflineDiscounts::templates(request()))</script>
     <script type="text/javascript">
         $(document).on('click', '#deactivate-selected', function(e) {
             e.preventDefault();

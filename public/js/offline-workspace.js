@@ -4,7 +4,7 @@
     const base = window.OfflineConfig?.baseUrl || new URL('./', document.baseURI).href;
     const MAX_REQUESTS = 4, DEADLINE = 60000;
     let running = false, reconnect = false, resumeTimer;
-    const allowed = new Set(['party-records', 'customerGroup-records', 'unit-records', 'brand-records', 'category-records', 'variation-records', 'price-group-records', 'warranty-records', 'product-table', 'user-table', 'inventory-records', 'inventory-products', 'pos-records', 'pos-products', 'pos-customers', 'sales-order-records', 'sales-order-products', 'draft-products', 'draft-records', 'quotation-records']);
+    const allowed = new Set(['party-records', 'customerGroup-records', 'unit-records', 'brand-records', 'category-records', 'variation-records', 'price-group-records', 'warranty-records', 'product-table', 'user-table', 'inventory-records', 'inventory-products', 'pos-records', 'pos-products', 'pos-customers', 'sales-order-records', 'sales-order-products', 'draft-products', 'draft-records', 'quotation-records', 'discount-records', 'discount-products']);
     async function active(owner) { if (!navigator.onLine || !offlineApp.connected || (await offlineStore.identity()).scope !== owner.scope) throw new Error('Workspace preparation paused.'); }
     async function request(path, owner, data, deadline) {
         const slot = (await offlineStore.get('workspace', 'request-slot'))?.data;
@@ -28,7 +28,7 @@
         } finally { clearTimeout(timer); }
     }
     async function assets(bundle, owner, deadline) {
-        const cache = await caches.open('innfusion-dashboard-assets-v7:' + new URL(base).pathname + ':' + encodeURIComponent(owner.scope)), urls = new Set();
+        const cache = await caches.open('innfusion-dashboard-assets-v8:' + new URL(base).pathname + ':' + encodeURIComponent(owner.scope)), urls = new Set();
         for (const html of [...Object.values(bundle.pages), ...Object.values(bundle.pos?.modals || {})]) {
             if (/\bid=["']email_body["']/.test(html)) for (const path of ['js/skins/ui/oxide/skin.min.css', 'js/skins/ui/oxide/content.min.css', 'js/skins/content/default/content.min.css', 'js/icons/default/icons.min.js']) urls.add(new URL(path, base).href);
             const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -135,7 +135,8 @@
                     await navigator.locks.request('innfusion-offline-sync', async () => {
                         // Persist the POS catalogue before preparing unrelated sale actions/modules.
                         const draftPage = window.offlineDashboardPolicy?.draftRoute?.(window.location?.href || document.baseURI, base) || window.offlineDashboardPolicy?.quotationRoute?.(window.location?.href || document.baseURI, base);
-                        const order = draftPage ? ['drafts/products', 'drafts/customers', 'pos/products', 'pos/customers'] : ['pos/products', 'pos/customers', 'drafts/products', 'drafts/customers'];
+                        const discountPage = window.offlineDashboardPolicy?.discountRoute?.(window.location?.href || document.baseURI, base);
+                        const order = discountPage ? ['discount', 'discount/products'] : draftPage ? ['drafts/products', 'drafts/customers', 'pos/products', 'pos/customers'] : ['pos/products', 'pos/customers', 'drafts/products', 'drafts/customers'];
                         const priority = order.find(path => Object.hasOwn(progress.cursors, path));
                         const cursors = priority ? { [priority]: progress.cursors[priority] } : progress.cursors;
                         const response = await request('offline/workspace/state', owner, { cursors, known }, deadline);

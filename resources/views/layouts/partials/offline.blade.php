@@ -43,3 +43,4 @@
 <script src="{{ asset('js/offline-sales-orders.js') }}"></script>
 <script src="{{ asset('js/offline-quotations-data.js') }}"></script>
 <script src="{{ asset('js/offline-drafts.js') }}"></script>
+<script src="{{ asset('js/offline-discounts.js') }}"></script>

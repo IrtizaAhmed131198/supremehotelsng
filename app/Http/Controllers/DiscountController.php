@@ -14,6 +14,18 @@ use Yajra\DataTables\Facades\DataTables;
 
 class DiscountController extends Controller
 {
+    public static function offlineActionTemplate(): string
+    {
+        return '<button data-href="{{action(\'App\Http\Controllers\DiscountController@edit\', [$id])}}" class="tw-dw-btn tw-dw-btn-xs tw-dw-btn-outline tw-dw-btn-primary btn-modal" data-container=".discount_modal"><i class="glyphicon glyphicon-edit"></i> @lang("messages.edit")</button>
+                        &nbsp;
+                        <button data-href="{{action(\'App\Http\Controllers\DiscountController@destroy\', [$id])}}" class="tw-dw-btn tw-dw-btn-outline tw-dw-btn-xs tw-dw-btn-error delete_discount_button"><i class="glyphicon glyphicon-trash"></i> @lang("messages.delete")</button>
+                        @if($is_active != 1)
+                            &nbsp;
+                            <button data-href="{{action(\'App\Http\Controllers\DiscountController@activate\', [$id])}}" class="tw-dw-btn tw-dw-btn-xs tw-dw-btn-outline tw-dw-btn-accent activate-discount"><i class="fa fa-circle-o"></i> @lang("lang_v1.reactivate")</button>
+                        @endif
+                        ';
+    }
+
     /**
      * All Utils instance.
      */
@@ -48,21 +60,14 @@ class DiscountController extends Controller
                         ->leftjoin('brands as b', 'discounts.brand_id', '=', 'b.id')
                         ->leftjoin('categories as c', 'discounts.category_id', '=', 'c.id')
                         ->leftjoin('business_locations as l', 'discounts.location_id', '=', 'l.id')
-                        ->select(['discounts.id', 'discounts.name', 'starts_at', 'ends_at',
-                            'priority', 'b.name as brand', 'c.name as category', 'l.name as location', 'discounts.is_active', 'discounts.discount_amount', 'discount_type', ])
+                        ->select(['discounts.*', 'b.name as brand', 'c.name as category', 'l.name as location'])
                         ->with(['variations', 'variations.product', 'variations.product_variation']);
 
             return Datatables::of($discounts)
+                ->addColumn('offline_meta', fn ($row) => base64_encode(json_encode(\App\Services\OfflineDiscounts::record($row), JSON_THROW_ON_ERROR)))
                 ->addColumn(
                     'action',
-                    '<button data-href="{{action(\'App\Http\Controllers\DiscountController@edit\', [$id])}}" class="tw-dw-btn tw-dw-btn-xs tw-dw-btn-outline tw-dw-btn-primary btn-modal" data-container=".discount_modal"><i class="glyphicon glyphicon-edit"></i> @lang("messages.edit")</button>
-                        &nbsp;
-                        <button data-href="{{action(\'App\Http\Controllers\DiscountController@destroy\', [$id])}}" class="tw-dw-btn tw-dw-btn-outline tw-dw-btn-xs tw-dw-btn-error delete_discount_button"><i class="glyphicon glyphicon-trash"></i> @lang("messages.delete")</button>
-                        @if($is_active != 1)
-                            &nbsp;
-                            <button data-href="{{action(\'App\Http\Controllers\DiscountController@activate\', [$id])}}" class="tw-dw-btn tw-dw-btn-xs tw-dw-btn-outline tw-dw-btn-accent activate-discount"><i class="fa fa-circle-o"></i> @lang("lang_v1.reactivate")</button>
-                        @endif
-                        '
+                    self::offlineActionTemplate()
                 )
                 ->addColumn('row_select', function ($row) {
                     return  '<input type="checkbox" class="row-select" value="'.$row->id.'">';
@@ -71,13 +76,13 @@ class DiscountController extends Controller
                     $products = [];
 
                     foreach ($row->variations as $variation) {
-                        $products[] = $variation->full_name;
+                        $products[] = e($variation->full_name);
                     }
 
                     return '<span class="label bg-primary">'.implode('</span>, <span class="label bg-primary">', $products).'</span>';
                 })
                 ->editColumn('name', function ($row) {
-                    $name = $row->is_active != 1 ? $row->name.' <span class="label bg-yellow">'.__('lang_v1.inactive').'</sapn>' : $row->name;
+                    $name = $row->is_active != 1 ? e($row->name).' <span class="label bg-yellow">'.__('lang_v1.inactive').'</sapn>' : e($row->name);
 
                     return $name;
                 })
@@ -199,8 +204,14 @@ class DiscountController extends Controller
                             ->with(['variations', 'variations.product', 'variations.product_variation'])
                             ->find($id);
 
-            $starts_at = $this->commonUtil->format_date($discount->starts_at->toDateTimeString(), true);
-            $ends_at = $this->commonUtil->format_date($discount->ends_at->toDateTimeString(), true);
+            if ((int) $id === 0 && request()->attributes->get('offline_template')) {
+                $discount = new Discount(['name' => '', 'starts_at' => now(), 'ends_at' => now(), 'discount_amount' => 0, 'is_active' => 1]);
+                $discount->id = 0; $discount->setRelation('variations', collect());
+            }
+            abort_unless($discount, 404);
+            $starts_at = $discount->starts_at ? $this->commonUtil->format_date($discount->starts_at->toDateTimeString(), true) : '';
+
+            $ends_at = $discount->ends_at ? $this->commonUtil->format_date($discount->ends_at->toDateTimeString(), true) : '';
 
             $categories = Category::where('business_id', $business_id)
                             ->where('parent_id', 0)

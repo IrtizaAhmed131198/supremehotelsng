@@ -110,6 +110,16 @@ test('POS quotation edit retains its native form and cannot reopen after an offl
     assert.equal((await s.navigate('pos/19/edit')).status,410);
 });
 
+test('Discounts opens its prepared native list and owned snapshot with account isolation', async () => {
+    const s=setup(),key=JSON.stringify(['owner-1','workspace','templates']);
+    s.records.set(key,{data:{pages:{discount:'<html>Original Discounts table and modal</html>'},discounts:{allowed:true}}});
+    s.state.offline=true;assert.match(await(await s.navigate('discount')).text(),/Original Discounts table and modal/);
+    s.records.delete(key);s.state.offline=false;await s.navigate('discount');s.state.offline=true;
+    const html=await(await s.navigate('discount')).text();assert.match(html,/Original form and table/);assert.doesNotMatch(html,/secret-token/);
+    s.state.scope='other-owner';assert.equal((await s.navigate('discount')).status,503);
+    s.state.scope='owner-1';s.state.locked=true;assert.equal((await s.navigate('discount')).status,503);
+});
+
 test('previously opened product pages reopen with their original form/table and scripts', async () => {
     const state = setup();
     await state.navigate('products'); await state.navigate('products/create'); await state.navigate('products/42/edit');
