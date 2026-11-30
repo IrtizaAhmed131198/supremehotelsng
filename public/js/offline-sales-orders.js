@@ -2,7 +2,7 @@
 (function () {
     'use strict';
     const base = window.OfflineConfig?.baseUrl || new URL('./', document.baseURI).href, data = offlineSalesOrdersData, escape = offlinePosData.escape;
-    const page = () => offlineDashboardPolicy.salesOrderRoute(location.href, base);
+    const page = () => document.getElementById('offline_quotation_record') ? null : offlineDashboardPolicy.salesOrderRoute(location.href, base);
     const local = () => !navigator.onLine || offlineApp.networkState === 'offline' || (document.documentElement.dataset.offlineProductPage === 'true' && !offlineApp.connected);
     const notify = (message, error = false) => window.toastr?.[error ? 'error' : 'success'](message);
     const editable = item => !item.attempts || ['validation', 'dependency'].includes(item.errorCode);
@@ -30,10 +30,11 @@
         if ((await data.state()).operations.some(row => String(row.payload.targetId) === String(record.id))) return;
         await offlineStore.put('sales-order-records', String(record.id), { record: { ...old, ...record, edit_html: original } }, 'business');
     }
-    function snapshot(form, cfg, record) {
-        const source = original || record?.edit_html || cfg.bundle?.pages?.['sells/create?sale_type=sales_order'];
+    function snapshot(form, cfg, record, sourceHtml) {
+        const source = sourceHtml || original || record?.edit_html || cfg.bundle?.pages?.['sells/create?sale_type=sales_order'];
         if (!source) throw new Error('Prepare the Sales Order form online before saving offline.');
         const clone = form.cloneNode(true), fields = form.querySelectorAll('input,select,textarea'), copies = clone.querySelectorAll('input,select,textarea');
+        clone.removeAttribute('data-offline-operation'); clone.removeAttribute('data-offline-saving');
         fields.forEach((field, i) => {
             const copy = copies[i];
             if (field.tagName === 'SELECT') [...copy.options].forEach((option, n) => { if (field.options[n].selected) option.setAttribute('selected', 'selected'); else option.removeAttribute('selected'); });
@@ -44,7 +45,7 @@
         clone.querySelectorAll('select').forEach(node => { node.classList.remove('select2-hidden-accessible'); for (const name of ['data-select2-id', 'aria-hidden', 'tabindex']) node.removeAttribute(name); });
         clone.querySelectorAll('button').forEach(node => node.removeAttribute('disabled'));
         clone.querySelectorAll('[data-select2-id]').forEach(node => node.removeAttribute('data-select2-id'));
-        return offlinePosData.stripSecrets(source.replace(/<form\b(?=[^>]*\bid=["'](?:add|edit)_sell_form["'])[^>]*>[\s\S]*?<\/form>/i, () => clone.outerHTML));
+        return offlinePosData.stripSecrets(source.replace(/<form\b(?=[^>]*\bid=["'](?:(?:add|edit)_sell_form|edit_pos_sell_form)["'])[^>]*>[\s\S]*?<\/form>/i, () => clone.outerHTML));
     }
     async function save(form, entityId) {
         const cfg = await config(); await seed(); const current = await data.state(), record = entityId ? current.get(entityId) : null;
@@ -142,7 +143,7 @@
         if (table && record.form?.products) {
             const header = table.querySelector('tr').cloneNode(true); table.replaceChildren(header); let index = 0;
             for (const line of Object.values(record.form.products)) {
-                const product = (await offlineStore.get(collection, line.variation_id + ':' + record.location_id))?.data.record;
+                const product = (await offlineStore.get(collection, line.variation_id + ':' + record.location_id))?.data.record || record.line_views?.[line.transaction_sell_lines_id];
                 if (!product?.detail_row) throw new Error('The order product view has not been prepared.');
                 const row = document.createElement('tbody'); row.innerHTML = product.detail_row;
                 const quantity = number(line.quantity, cfg), price = number(line.unit_price, cfg), discount = number(line.line_discount_amount, cfg);
@@ -225,5 +226,5 @@
         await offlineStore.put('sales-order-results', item.id, { entityId, record: result.record }, 'business', owner.scope); return result;
     }
     for (const name of ['create', 'update', 'delete', 'status']) syncManager.register('salesOrder.' + name, send);
-    window.offlineSalesOrders = { save, action, read, send, detail, handlesForm: form => Boolean(page() && (local() || document.documentElement.dataset.offlineProductPage === 'true' || page().id?.startsWith('local-')) && ['add_sell_form', 'edit_sell_form', 'update_so_status_form'].includes(form.id)), canRead: settings => Boolean(kind(settings) && local()) };
+    window.offlineSalesOrders = { save, action, read, send, detail, snapshot, handlesForm: form => Boolean(page() && (local() || document.documentElement.dataset.offlineProductPage === 'true' || page().id?.startsWith('local-')) && ['add_sell_form', 'edit_sell_form', 'update_so_status_form'].includes(form.id)), canRead: settings => Boolean(kind(settings) && local()) };
 })();

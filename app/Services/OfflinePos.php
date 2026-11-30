@@ -55,7 +55,7 @@ class OfflinePos
     }
     private function invalid(string $field, string $message): never { throw ValidationException::withMessages([$field => $message]); }
 
-    public function validateForm($actor, array $form, ?Transaction $sale): array
+    public function validateForm($actor, array $form, ?Transaction $sale, bool $allowExistingDraftLines = false): array
     {
         Validator::make($form, ['location_id' => 'required|integer|min:1', 'contact_id' => 'required|integer|min:1', 'status' => 'required|in:final,draft,quotation,proforma',
             'products' => 'required|array|min:1|max:200', 'products.*.product_id' => 'required|integer|min:1', 'products.*.variation_id' => 'required|integer|min:1',
@@ -80,7 +80,8 @@ class OfflinePos
         foreach ($form['products'] as $key => &$line) {
             $product = Product::where('business_id', $actor->business_id)->where('is_inactive', 0)->where('not_for_selling', 0)->find($line['product_id']);
             $variation = Variation::where('product_id', $line['product_id'])->find($line['variation_id']);
-            if (!$product || !$variation || !$product->product_locations()->where('business_locations.id', $form['location_id'])->exists()) $this->invalid('products', 'A product or variation is no longer available at this location.');
+            $existingDraftLine = $allowExistingDraftLines && $sale?->status === 'draft' && $sale?->sub_status === 'quotation' && !empty($line['transaction_sell_lines_id']) && $original->contains(fn ($old) => (int) $old->id === (int) $line['transaction_sell_lines_id'] && (int) $old->product_id === (int) $line['product_id'] && (int) $old->variation_id === (int) $line['variation_id']);
+            if (!$product || !$variation || (!$existingDraftLine && !$product->product_locations()->where('business_locations.id', $form['location_id'])->exists())) $this->invalid('products', 'A product or variation is no longer available at this location.');
             if (!in_array($product->type, ['single', 'variable']) || !empty($line['modifier']) || !empty($line['modifier_price'])) $this->invalid('products', 'Combo products and modifier orders require an online save.');
             $quantity = $this->products->num_uf($line['quantity'] ?? '');
             if (!is_finite((float) $quantity) || $quantity <= 0 || $quantity > 999999999) $this->invalid('products', 'Enter positive product quantities.');

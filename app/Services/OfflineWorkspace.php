@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\{Cache, Facade, URL};
 
 class OfflineWorkspace
 {
-    const VERSION = 44;
+    const VERSION = 46;
 
     public static function productForm(\App\Product $product): array
     {
@@ -54,10 +54,11 @@ class OfflineWorkspace
             $out['sales-order'] = ['path' => 'sales-order', 'controller' => \App\Http\Controllers\SalesOrderController::class, 'collection' => 'sales-order-records', 'meta' => 'offline_meta', 'params' => [], 'salesOrderData' => true];
             foreach (['products', 'customers'] as $kind) $out['sales-order/'.$kind] = ['path' => 'sales-order/'.$kind, 'controller' => null, 'collection' => $kind === 'customers' ? 'pos-customers' : 'sales-order-products', 'meta' => 'offline_meta', 'params' => [], 'dataOnly' => true, 'salesOrderData' => true];
         }
-        if ($user->can('direct_sell.access')) {
+        if ($user->can('direct_sell.access') || (OfflineQuotations::permissions($user)['view'] && OfflineQuotations::permissions($user)['update'])) {
             foreach (['products', 'customers'] as $kind) $out['drafts/'.$kind] = ['path' => 'drafts/'.$kind, 'controller' => null, 'collection' => $kind === 'products' ? 'draft-products' : 'pos-customers', 'meta' => 'offline_meta', 'params' => [], 'dataOnly' => true, 'draftData' => true];
         }
         if (OfflineDrafts::permissions($user)['view']) $out['sells/drafts'] = ['path' => 'sells/drafts', 'controller' => \App\Http\Controllers\SellController::class, 'method' => 'getDrafts', 'collection' => 'draft-records', 'meta' => 'offline_meta', 'params' => [], 'draftList' => true];
+        if (OfflineQuotations::permissions($user)['view']) $out['sells/quotations'] = ['path' => 'sells/quotations', 'controller' => \App\Http\Controllers\SellController::class, 'method' => 'getQuotations', 'collection' => 'quotation-records', 'meta' => 'offline_meta', 'params' => [], 'quotationList' => true];
         return $out;
     }
 
@@ -117,6 +118,7 @@ class OfflineWorkspace
             if ($user->can('direct_sell.access')) {
                 try {
                     $pages['sells/create?status=draft'] = $this->sanitize($this->read($request, ['path' => 'sells/create', 'controller' => \App\Http\Controllers\SellController::class, 'params' => ['status' => 'draft']], 'create'));
+                    $pages['sells/create?status=quotation'] = $this->sanitize($this->read($request, ['path' => 'sells/create', 'controller' => \App\Http\Controllers\SellController::class, 'params' => ['status' => 'quotation']], 'create'));
                     $drafts = OfflinePosData::templates($request) + ['allowed' => true];
                 } catch (\Throwable $e) { report($e); $errors['drafts'] = 'Draft form could not be prepared.'; }
             }
@@ -124,12 +126,17 @@ class OfflineWorkspace
                 try { $drafts = array_merge($drafts, OfflineDrafts::templates($user)); }
                 catch (\Throwable $e) { report($e); $errors['sells/drafts'] = 'Draft list views could not be prepared.'; }
             }
+            $quotations = [];
+            if (OfflineQuotations::permissions($user)['view']) {
+                try { $quotations = OfflineQuotations::templates($user); }
+                catch (\Throwable $e) { report($e); $errors['sells/quotations'] = 'Quotation views could not be prepared.'; }
+            }
             $permissions = []; foreach (['product', 'user'] as $type) foreach (['view', 'create', 'update'] as $action) $permissions[$type.'.'.$action] = $user->can($type.'.'.$action);
             foreach (['view', 'create', 'approve', 'accept', 'update', 'delete'] as $action) $permissions['inventory_request.'.$action] = $user->can('inventory_request.'.$action);
             $pos = []; if (OfflinePos::permissions($user)['view']) {
                 try { $pos = OfflinePosData::templates($request); } catch (\Throwable $e) { report($e); $errors['pos'] = 'POS reference data could not be prepared.'; }
             }
-            return ['revision' => $revision, 'pages' => $pages, 'errors' => $errors, 'permissions' => $permissions, 'pos' => $pos, 'salesOrders' => $salesOrders, 'drafts' => $drafts, 'settings' => ['allowedLocations' => $user->permitted_locations(), 'decimal' => session('currency.decimal_separator', '.'), 'thousand' => session('currency.thousand_separator', ','), 'quantityPrecision' => session('business.quantity_precision', 2), 'dateFormat' => session('business.date_format', 'd/m/Y')],
+            return ['revision' => $revision, 'pages' => $pages, 'errors' => $errors, 'permissions' => $permissions, 'pos' => $pos, 'salesOrders' => $salesOrders, 'drafts' => $drafts, 'quotations' => $quotations, 'settings' => ['allowedLocations' => $user->permitted_locations(), 'decimal' => session('currency.decimal_separator', '.'), 'thousand' => session('currency.thousand_separator', ','), 'quantityPrecision' => session('business.quantity_precision', 2), 'dateFormat' => session('business.date_format', 'd/m/Y')],
                 'modules' => array_values(array_map(fn ($m) => array_diff_key($m, ['controller' => true]), $this->modules($user)))];
         });
         if ($bundle['errors']) Cache::forget('offline-workspace:'.$revision);
@@ -149,7 +156,9 @@ class OfflineWorkspace
         foreach ($this->modules($user) as $path => $module) {
             if (!array_key_exists($path, $cursors)) continue;
             $start = (int) $cursors[$path];
-            if (!empty($module['draftList'])) {
+            if (!empty($module['quotationList'])) {
+                $data = OfflineQuotations::batch($request, $start);
+            } elseif (!empty($module['draftList'])) {
                 $data = OfflineDrafts::batch($request, $start);
             } elseif (!empty($module['draftData'])) {
                 $data = str_ends_with($path, '/products') ? OfflinePosData::products($request, $start, false, true) : OfflinePosData::batch($request, 'pos/customers', $start);

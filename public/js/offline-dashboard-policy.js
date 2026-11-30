@@ -26,12 +26,20 @@
             const url = new URL(value, base), app = new URL(base);
             return url.origin === app.origin && url.pathname === new URL('sells/create', base).pathname && url.searchParams.get('status') === 'draft' && !url.searchParams.get('sale_type');
         },
+        quotationRoute(value, base) {
+            const url = new URL(value, base), app = new URL(base);
+            return url.origin === app.origin && url.pathname === new URL('sells/create', base).pathname && url.searchParams.get('status') === 'quotation' && !url.searchParams.get('sale_type');
+        },
+        quotationListRoute(value, base) {
+            const url = new URL(value, base), app = new URL(base);
+            return url.origin === app.origin && url.pathname.replace(/\/$/, '') === new URL('sells/quotations', base).pathname;
+        },
         draftListRoute(value, base) {
             const url = new URL(value, base), app = new URL(base);
             return url.origin === app.origin && url.pathname.replace(/\/$/, '') === new URL('sells/drafts', base).pathname;
         },
         moduleRoute(value, base) {
-            if (this.draftRoute(value, base) || this.draftListRoute(value, base)) return true;
+            if (this.draftRoute(value, base) || this.quotationRoute(value, base) || this.quotationListRoute(value, base) || this.draftListRoute(value, base)) return true;
             return ['salesOrderRoute', 'posRoute', 'inventoryRoute', 'productRoute', 'userRoute', 'directoryRoute', 'variationRoute', 'priceGroupRoute', 'unitRoute', 'categoryRoute', 'brandRoute', 'warrantyRoute'].some(name => Boolean(this[name](value, base)));
         },
         directoryRoute(value, base) {

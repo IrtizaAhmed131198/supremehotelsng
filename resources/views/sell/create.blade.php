@@ -931,7 +931,7 @@
 
 @section('javascript')
 @include('sell.partials.offline_sales_order')
-@if(($status ?? '') === 'draft' && empty($sale_type))
+@if(in_array(($status ?? ''), ['draft', 'quotation']) && empty($sale_type))
 <script type="application/json" id="offline_draft_config">@json(\App\Services\OfflinePosData::config(auth()->user()) + ['allowed' => auth()->user()->can('direct_sell.access')])</script>
 @endif
 	<script src="{{ asset('js/pos.js?v=' . $asset_v) }}"></script>

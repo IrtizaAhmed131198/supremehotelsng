@@ -2,7 +2,7 @@
 (function () {
     'use strict';
     const base = window.OfflineConfig?.baseUrl || new URL('./', document.baseURI).href, data = offlinePosData;
-    const onPage = () => offlineDashboardPolicy.posRoute(location.href, base);
+    const onPage = () => document.getElementById('offline_quotation_record') ? null : offlineDashboardPolicy.posRoute(location.href, base);
     const local = () => !navigator.onLine || window.offlineApp?.networkState === 'offline' || (document.documentElement.dataset.offlineProductPage === 'true' && !offlineApp.connected);
     let initialPage = null;
     function captureOriginalPage() {

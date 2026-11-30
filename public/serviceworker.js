@@ -8,14 +8,15 @@ importScripts(new URL('js/offline-workspace-render.js', APP_BASE).href);
 importScripts(new URL('js/offline-inventory-data.js', APP_BASE).href);
 importScripts(new URL('js/offline-pos-data.js', APP_BASE).href);
 importScripts(new URL('js/offline-sales-orders-data.js', APP_BASE).href);
-const CACHE = 'innfusion-shell-v44:' + APP_BASE.pathname;
-const SHELL = ['offline.html', 'css/offline.css', 'js/offline-store.js', 'js/offline-drafts.js', 'js/offline-sales-orders-data.js', 'js/offline-sales-orders.js',
+importScripts(new URL('js/offline-quotations-data.js', APP_BASE).href);
+const CACHE = 'innfusion-shell-v46:' + APP_BASE.pathname;
+const SHELL = ['offline.html', 'css/offline.css', 'js/offline-store.js', 'js/offline-drafts.js', 'js/offline-quotations-data.js', 'js/offline-sales-orders-data.js', 'js/offline-sales-orders.js',
     'js/sync-manager.js', 'js/offline-handler.js', 'js/offline-catalogue.js',
     'js/offline-dashboard.js', 'js/offline-dashboard-policy.js', 'js/offline-dashboard-data.js',
     'js/offline-dashboard-filters.js', 'js/offline-products-data.js', 'js/offline-products.js', 'js/offline-users.js', 'js/offline-variations.js', 'js/offline-price-groups.js', 'js/offline-units.js', 'js/offline-categories.js', 'js/offline-brands.js', 'js/offline-warranties.js', 'js/offline-directory.js', 'js/offline-workspace-render.js', 'js/offline-workspace.js', 'js/offline-inventory-data.js', 'js/offline-inventory.js', 'js/offline-pos-data.js', 'js/offline-pos.js', 'js/offline-pos-actions.js'].map(path => new URL(path, APP_BASE).href);
 
 function dashboardCache(active) {
-    return 'innfusion-dashboard-assets-v5:' + APP_BASE.pathname + ':' + encodeURIComponent(active.scope);
+    return 'innfusion-dashboard-assets-v7:' + APP_BASE.pathname + ':' + encodeURIComponent(active.scope);
 }
 
 function productPageKey(value) {
@@ -32,8 +33,8 @@ async function saveOriginalProductPage(request, response) {
     html = html.replace(/<(?:meta|input)\b(?=[^>]*name=["'](?:csrf-token|_token)["'])[^>]*>/gi, tag =>
         tag.replace(/(?:content|value)=["'][^"']*["']/i, match => match.split('=')[0] + '=""'));
     html = html.replace(/<html\b/i, '<html data-offline-product-page="true"');
-    if (offlineDashboardPolicy.posRoute(request.url, APP_BASE.href) || offlineDashboardPolicy.salesOrderRoute(request.url, APP_BASE.href) || offlineDashboardPolicy.draftRoute(request.url, APP_BASE.href)) html = offlinePosData.stripSecrets(html);
-    const collection = offlineDashboardPolicy.draftRoute(request.url, APP_BASE.href) ? 'draft-pages' : offlineDashboardPolicy.posRoute(request.url, APP_BASE.href) ? 'pos-pages' : offlineDashboardPolicy.inventoryRoute(request.url, APP_BASE.href) ? 'inventory-pages'
+    if (offlineDashboardPolicy.posRoute(request.url, APP_BASE.href) || offlineDashboardPolicy.salesOrderRoute(request.url, APP_BASE.href) || (offlineDashboardPolicy.draftRoute(request.url, APP_BASE.href) || offlineDashboardPolicy.quotationRoute(request.url, APP_BASE.href))) html = offlinePosData.stripSecrets(html);
+    const collection = (offlineDashboardPolicy.draftRoute(request.url, APP_BASE.href) || offlineDashboardPolicy.quotationRoute(request.url, APP_BASE.href)) ? 'draft-pages' : offlineDashboardPolicy.posRoute(request.url, APP_BASE.href) ? 'pos-pages' : offlineDashboardPolicy.inventoryRoute(request.url, APP_BASE.href) ? 'inventory-pages'
         : offlineDashboardPolicy.directoryRoute(request.url, APP_BASE.href) ? 'directory-pages'
         : offlineDashboardPolicy.warrantyRoute(request.url, APP_BASE.href) ? 'warranty-pages'
         : offlineDashboardPolicy.brandRoute(request.url, APP_BASE.href) ? 'brand-pages'
@@ -126,12 +127,14 @@ self.addEventListener('fetch', event => {
             try {
                 const orderRoute = offlineDashboardPolicy.salesOrderRoute(url.href, APP_BASE.href);
                 if (orderRoute?.id) {
+                    if ((await offlineQuotationsData.state()).get(orderRoute.id)?.pending_operation) throw new Error('Preserve local quotation changes.');
                     const order = (await offlineSalesOrdersData.state()).get(orderRoute.id);
                     if (orderRoute.id.startsWith('local-') || order?.pending_operation) throw new Error('Preserve the local sales order.');
                 }
                 if (offlineDashboardPolicy.inventoryRoute(url.href, APP_BASE.href)?.id?.startsWith('local-')) throw new Error('Use the local inventory record.');
                 if (offlineDashboardPolicy.posRoute(url.href, APP_BASE.href)?.id?.startsWith('local-')) throw new Error('Use the local POS sale.');
                 const posEdit = offlineDashboardPolicy.posRoute(url.href, APP_BASE.href);
+                if (posEdit?.kind === 'edit' && (await offlineQuotationsData.state()).get(posEdit.id)?.pending_operation) throw new Error('Preserve the pending quotation edit.');
                 let pendingEdit = false;
                 if (posEdit?.id && ['edit', 'return'].includes(posEdit.kind)) {
                     try {
@@ -159,17 +162,34 @@ self.addEventListener('fetch', event => {
                 }
                 const bundle = (await offlineStore.get('workspace', 'templates'))?.data;
                 if (bundle) {
+                    const quoteId = offlineDashboardPolicy.salesOrderRoute(url.href, APP_BASE.href)?.id || offlineDashboardPolicy.posRoute(url.href, APP_BASE.href)?.id;
+                    if (quoteId && (await offlineStore.get('quotation-deletions', quoteId) || (await offlineStore.pending()).some(item => item.type === 'quotation.delete' && String(item.payload.targetId) === String(quoteId)))) return new Response('This quotation is deleted on this device.', { status: 410 });
                     if (offlineDashboardPolicy.draftListRoute(url.href, APP_BASE.href)) {
                         const html = bundle.pages['sells/drafts'];
                         if (!bundle.drafts?.permissions?.view || !html) throw new Error('Prepare the draft list online first.');
                         return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
                     }
-                    if (offlineDashboardPolicy.draftRoute(url.href, APP_BASE.href)) {
-                        const html = bundle.pages['sells/create?status=draft'];
+                    if (offlineDashboardPolicy.quotationListRoute(url.href, APP_BASE.href)) {
+                        const html = bundle.pages['sells/quotations'];
+                        if (!bundle.quotations?.permissions?.view || !html) throw new Error('Prepare the quotation list online first.');
+                        return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+                    }
+                    if (offlineDashboardPolicy.draftRoute(url.href, APP_BASE.href) || offlineDashboardPolicy.quotationRoute(url.href, APP_BASE.href)) {
+                        const html = bundle.pages['sells/create?status=' + (offlineDashboardPolicy.quotationRoute(url.href, APP_BASE.href) ? 'quotation' : 'draft')];
                         if (!bundle.drafts?.allowed || !html) throw new Error('Prepare the draft form online first.');
                         return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
                     }
                     const orderRoute = offlineDashboardPolicy.salesOrderRoute(url.href, APP_BASE.href);
+                    if (orderRoute?.id) {
+                        const quote = (await offlineQuotationsData.state()).get(orderRoute.id);
+                        if (quote) {
+                            if (quote.sub_status !== 'quotation') return new Response('This quotation has been converted to proforma.', { status: 409 });
+                            if (!bundle.quotations?.permissions?.view || (orderRoute.kind === 'edit' && !bundle.quotations.permissions.update)) return new Response('Quotation permission is required.', { status: 403 });
+                            if (Array.isArray(bundle.quotations.allowedLocations) && !bundle.quotations.allowedLocations.map(Number).includes(Number(quote.location_id))) return new Response('This location is not assigned.', { status: 403 });
+                            const html = offlineQuotationsData.edit(quote, APP_BASE.href);
+                            return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+                        }
+                    }
                     if (orderRoute) {
                         const allowed = orderRoute.kind === 'list' ? bundle.salesOrders?.permissions?.view || bundle.salesOrders?.permissions?.create : bundle.salesOrders?.permissions?.[orderRoute.kind === 'create' ? 'create' : orderRoute.kind === 'edit' ? 'update' : 'view'];
                         if (!allowed) return new Response('This Sales Order screen is not available with your current permissions.', { status: 403 });
@@ -184,6 +204,15 @@ self.addEventListener('fetch', event => {
                         return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Offline-Sales-Order': 'template' } });
                     }
                     const pos = offlineDashboardPolicy.posRoute(url.href, APP_BASE.href);
+                    if (pos?.kind === 'edit') {
+                        const quote = (await offlineQuotationsData.state()).get(pos.id);
+                        if (quote) {
+                            if (quote.sub_status !== 'quotation') return new Response('This quotation has been converted to proforma.', { status: 409 });
+                            if (!bundle.quotations?.permissions?.view || !bundle.quotations.permissions.update) return new Response('Quotation permission is required.', { status: 403 });
+                            if (Array.isArray(bundle.quotations.allowedLocations) && !bundle.quotations.allowedLocations.map(Number).includes(Number(quote.location_id))) return new Response('This location is not assigned.', { status: 403 });
+                            return new Response(offlineQuotationsData.edit(quote, APP_BASE.href), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+                        }
+                    }
                     if (pos) {
                         const allowed = pos.kind === 'return' ? bundle.pos?.actions?.return : bundle.pos?.permissions?.[pos.id ? 'update' : pos.kind === 'create' ? 'create' : 'view'];
                         if (allowed === false) return new Response('This POS screen is not available with your current permissions.', { status: 403 });
@@ -227,7 +256,7 @@ self.addEventListener('fetch', event => {
                     if (html) return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Offline-Workspace': 'template' } });
                 }
             } catch (error) { /* Keep existing authorized snapshots available for older records. */ }
-            if (offlineDashboardPolicy.draftRoute(url.href, APP_BASE.href)) {
+            if (offlineDashboardPolicy.draftRoute(url.href, APP_BASE.href) || offlineDashboardPolicy.quotationRoute(url.href, APP_BASE.href)) {
                 try {
                     const page = await offlineStore.get('draft-pages', productPageKey(url.href));
                     if (page) return new Response(page.data.html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });

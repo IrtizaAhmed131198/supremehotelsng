@@ -139,6 +139,10 @@
 @stop
 
 @section('javascript')
+@if($transaction->status === 'draft' && $transaction->sub_status === 'quotation')
+<script type="application/json" id="offline_draft_config">@json(\App\Services\OfflinePosData::config(auth()->user()) + ['allowed' => auth()->user()->can('sell.update'), 'quotationPermissions' => \App\Services\OfflineQuotations::permissions(auth()->user())])</script>
+<script type="application/json" id="offline_quotation_record">@json(\App\Services\OfflinePos::record($transaction->fresh()) + ['is_direct_sale' => 0])</script>
+@endif
 	<script src="{{ asset('js/pos.js?v=' . $asset_v) }}"></script>
 	<script src="{{ asset('js/printer.js?v=' . $asset_v) }}"></script>
 	<script src="{{ asset('js/product.js?v=' . $asset_v) }}"></script>

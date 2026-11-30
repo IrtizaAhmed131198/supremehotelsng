@@ -41,4 +41,5 @@
 <script src="{{ asset('js/offline-pos-actions.js') }}"></script>
 <script src="{{ asset('js/offline-sales-orders-data.js') }}"></script>
 <script src="{{ asset('js/offline-sales-orders.js') }}"></script>
+<script src="{{ asset('js/offline-quotations-data.js') }}"></script>
 <script src="{{ asset('js/offline-drafts.js') }}"></script>

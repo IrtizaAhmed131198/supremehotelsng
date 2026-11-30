@@ -45,7 +45,7 @@ function setup() {
     };
     context.self = context;
     const sandbox = vm.createContext(context);
-    context.importScripts = url => { for (const file of ['offline-dashboard-policy.js', 'offline-workspace-render.js', 'offline-inventory-data.js', 'offline-pos-data.js']) if (url.endsWith(file)) vm.runInContext(fs.readFileSync(path.join(root, 'js', file), 'utf8'), sandbox); };
+    context.importScripts = url => { for (const file of ['offline-dashboard-policy.js', 'offline-workspace-render.js', 'offline-inventory-data.js', 'offline-pos-data.js', 'offline-sales-orders-data.js', 'offline-quotations-data.js']) if (url.endsWith(file)) vm.runInContext(fs.readFileSync(path.join(root, 'js', file), 'utf8'), sandbox); };
     vm.runInContext(fs.readFileSync(path.join(root, 'serviceworker.js'), 'utf8'), sandbox);
     async function navigate(route) {
         let response; const work = [];
@@ -68,6 +68,46 @@ test('POS opens prepared original pages and queued local edits without visiting 
     bundle.pos.permissions.update = false; assert.equal((await s.navigate('pos/' + id + '/edit')).status, 403); bundle.pos.permissions.update = true;
     bundle.pos.allowedLocations = [2]; assert.equal((await s.navigate('pos/' + id + '/edit')).status, 403);
     s.state.scope = 'another-user'; assert.equal((await s.navigate('pos/' + id + '/edit')).status, 503);
+});
+
+test('quotation opens its exact prepared page and scoped online snapshot after offline refresh', async () => {
+    const s = setup(), key = JSON.stringify(['owner-1', 'workspace', 'templates']);
+    s.records.set(key, { data: { drafts: { allowed: true }, pages: { 'sells/create?status=draft': '<html>Draft only</html>', 'sells/create?status=quotation': '<html><form id="add_sell_form"><input name="status" value="quotation">Native quotation</form></html>' } } });
+    s.state.offline = true;
+    assert.match(await (await s.navigate('sells/create?status=quotation')).text(), /Native quotation/);
+    assert.doesNotMatch(await (await s.navigate('sells/create?status=quotation')).text(), /Draft only/);
+    s.records.delete(key); s.state.offline = false;
+    await s.navigate('sells/create?status=quotation'); s.state.offline = true;
+    const snapshot = await (await s.navigate('sells/create?status=quotation')).text();
+    assert.match(snapshot, /Original form and table/); assert.doesNotMatch(snapshot, /secret-token/);
+    s.state.scope = 'other-owner'; assert.equal((await s.navigate('sells/create?status=quotation')).status, 503);
+    s.state.scope = 'owner-1'; s.state.locked = true; assert.equal((await s.navigate('sells/create?status=quotation')).status, 503);
+});
+
+test('quotation list and edit preserve native pages, pending edits and quotation permissions', async () => {
+    const s=setup(), key=JSON.stringify(['owner-1','workspace','templates']);
+    s.records.set(key,{data:{pages:{'sells/quotations':'<html>Native quotations list</html>'},quotations:{permissions:{view:true,update:true},allowedLocations:[20]}}});
+    const html='<html><body><form id="edit_sell_form" action="/pos/18"><input name="status" value="quotation"><input name="sale_note" value=""></form><script type="application/json" id="offline_quotation_record">{"id":18}</script></body></html>';
+    s.records.set(JSON.stringify(['owner-1','quotation-records','18']),{data:{record:{id:18,location_id:20,sub_status:'quotation',status:'draft',edit_html:html}}});
+    s.state.offline=true;assert.match(await(await s.navigate('sells/quotations')).text(),/Native quotations list/);
+    assert.match(await(await s.navigate('sells/18/edit')).text(),/offline_quotation_record/);
+    s.state.queue=[{id:'q-update',type:'quotation.update',payload:{targetId:18,version:'a'.repeat(64),form:{status:'quotation',sale_note:'Pending note'},editHtml:html}}];
+    let response=await s.navigate('sells/18/edit');assert.match(await response.text(),/Pending note/);
+    s.records.get(key).data.quotations.permissions.update=false;assert.equal((await s.navigate('sells/18/edit')).status,403);
+    s.state.scope='other';assert.equal((await s.navigate('sells/quotations')).status,503);
+});
+
+test('POS quotation edit retains its native form and cannot reopen after an offline delete', async () => {
+    const s=setup(); s.state.offline=true;
+    s.records.set(JSON.stringify(['owner-1','workspace','templates']),{data:{quotations:{permissions:{view:true,update:true},allowedLocations:[20]},pages:{}}});
+    const html='<html><body><form id="edit_pos_sell_form" action="/pos/19"><input name="status" value="quotation"><input name="sale_note" value=""></form><script type="application/json" id="offline_pos_record">{"id":19}</script></body></html>';
+    s.records.set(JSON.stringify(['owner-1','quotation-records','19']),{data:{record:{id:19,location_id:20,status:'draft',sub_status:'quotation',edit_html:html}}});
+    let response=await s.navigate('pos/19/edit'), result=await response.text();
+    assert.match(result,/edit_pos_sell_form/);assert.match(result,/offline_quotation_record/);assert.doesNotMatch(result,/id="offline_pos_record"/);
+    s.state.queue=[{id:'pending-edit',type:'quotation.update',payload:{targetId:19,version:'a'.repeat(64),editHtml:html,form:{status:'quotation',sale_note:'Pending native POS edit'}}}];
+    s.state.offline=false; response=await s.navigate('pos/19/edit'); assert.match(await response.text(),/Pending native POS edit/);
+    s.state.queue=[{id:'pending-delete',type:'quotation.delete',payload:{targetId:19,version:'a'.repeat(64)}}]; s.state.offline=true;
+    assert.equal((await s.navigate('pos/19/edit')).status,410);
 });
 
 test('previously opened product pages reopen with their original form/table and scripts', async () => {

@@ -49,7 +49,7 @@ class OfflinePosTest extends TestCase
         $products = \Mockery::mock(ProductUtil::class)->makePartial(); $products->shouldReceive('payment_types')->andReturn(['cash' => 'Cash', 'card' => 'Card']); $this->app->instance(ProductUtil::class, $products);
         $transactions = \Mockery::mock(TransactionUtil::class)->makePartial(); $this->transactions = $transactions;
         $transactions->shouldReceive('isCustomerCreditLimitExeeded')->andReturn(false); $transactions->shouldReceive('uploadFile')->andReturnNull(); $transactions->shouldReceive('isModuleEnabled')->andReturn(false); $transactions->shouldReceive('activityLog')->andReturnNull(); $transactions->shouldReceive('isReturnExist')->andReturn(false)->byDefault();
-        $transactions->shouldReceive('createSellTransaction')->andReturnUsing(fn ($business, $input) => Transaction::create(['business_id' => $business, 'location_id' => $input['location_id'], 'contact_id' => $input['contact_id'], 'created_by' => 11, 'status' => $input['status'], 'invoice_no' => 'INV-'.(Transaction::count() + 1), 'final_total' => $input['final_total'], 'transaction_date' => now()]));
+        $transactions->shouldReceive('createSellTransaction')->byDefault()->andReturnUsing(fn ($business, $input) => Transaction::create(['business_id' => $business, 'location_id' => $input['location_id'], 'contact_id' => $input['contact_id'], 'created_by' => 11, 'status' => $input['status'], 'invoice_no' => 'INV-'.(Transaction::count() + 1), 'final_total' => $input['final_total'], 'transaction_date' => now()]));
         $transactions->shouldReceive('updateSellTransaction')->andReturnUsing(function ($id, $business, $input) { $sale = Transaction::findOrFail($id); $sale->update(['status' => $input['status'], 'final_total' => $input['final_total']]); return $sale; });
         $transactions->shouldReceive('createOrUpdateSellLines')->andReturnUsing(function ($sale, $lines, $location = null, $returnDeleted = false, $statusBefore = null) {
             foreach ($lines as $line) if ($statusBefore === 'final' && !empty($line['transaction_sell_lines_id'])) {
@@ -256,6 +256,132 @@ class OfflinePosTest extends TestCase
         $notifications = \Mockery::mock(\App\Http\Controllers\NotificationController::class);
         $notifications->shouldReceive('getTemplate')->andReturn('<form id="send_notification_form">Original notification form</form>');
         $this->app->instance(\App\Http\Controllers\NotificationController::class, $notifications);
+    }
+    public function test_offline_quotation_create_uses_native_quotation_flags_once_without_stock_register_or_payment()
+    {
+        $this->withoutMiddleware(\App\Http\Middleware\SetSessionData::class);
+        Schema::table('transactions', function (Blueprint $t) { $t->boolean('is_quotation')->default(false); });
+        DB::table('cash_registers')->delete();
+        $this->transactions->shouldReceive('createSellTransaction')->withArgs(fn ($business, $input) => !empty($input['is_direct_sale']) && $input['status'] === 'draft' && $input['sub_status'] === 'quotation' && $input['is_quotation'] == 1)->once()->andReturnUsing(fn ($business, $input) => Transaction::create(['business_id' => $business, 'location_id' => $input['location_id'], 'contact_id' => $input['contact_id'], 'created_by' => 11, 'is_direct_sale' => 1, 'type' => 'sell', 'status' => 'draft', 'sub_status' => 'quotation', 'is_quotation' => 1, 'invoice_no' => 'QUO-1', 'final_total' => $input['final_total'], 'transaction_date' => now()]));
+        $input = $this->input(); unset($input['registerId']); $input['type'] = 'quotation.create'; $input['form']['status'] = 'quotation';
+        $first = $this->postJson('http://localhost/offline/drafts/sync', $input)->assertOk()->assertJson(['accepted' => true, 'record' => ['status' => 'draft', 'sub_status' => 'quotation', 'is_quotation' => 1]]);
+        $this->postJson('http://localhost/offline/drafts/sync', $input)->assertOk()->assertExactJson($first->json());
+        $this->assertSame(1, Transaction::count()); $this->assertSame(1, OfflineOperation::count());
+        $this->assertEquals(10, DB::table('variation_location_details')->value('qty_available'));
+        $this->assertSame(0, DB::table('transaction_payments')->count()); $this->assertSame(0, DB::table('cash_register_transactions')->count());
+    }
+    public function test_offline_quotation_rejects_wrong_status_credentials_and_revoked_permission()
+    {
+        $this->withoutMiddleware(\App\Http\Middleware\SetSessionData::class);
+        $input = $this->input(); unset($input['registerId']); $input['type'] = 'quotation.create';
+        $this->postJson('http://localhost/offline/drafts/sync', $input)->assertStatus(422);
+        $input['form']['status'] = 'draft'; $this->postJson('http://localhost/offline/drafts/sync', $input)->assertStatus(422);
+        $input['form']['status'] = 'quotation'; $input['form']['payment'][0]['card_security'] = 'secret';
+        $this->postJson('http://localhost/offline/drafts/sync', $input)->assertStatus(422);
+        $this->actor->shouldReceive('can')->with('direct_sell.access')->andReturn(false);
+        $this->postJson('http://localhost/offline/drafts/sync', $input)->assertStatus(403);
+        $this->assertSame(0, Transaction::count()); $this->assertSame(0, OfflineOperation::count());
+    }
+    private function quotationFixture(): Transaction
+    {
+        $this->withoutMiddleware(\App\Http\Middleware\SetSessionData::class);
+        if (!Schema::hasColumn('transactions', 'is_quotation')) Schema::table('transactions', fn (Blueprint $t) => $t->boolean('is_quotation')->default(false));
+        $this->transactions->shouldReceive('canBeEdited')->andReturn(true)->byDefault();
+        return Transaction::create(['business_id' => 1, 'location_id' => 1, 'contact_id' => 1, 'created_by' => 11, 'is_direct_sale' => 1, 'type' => 'sell', 'status' => 'draft', 'sub_status' => 'quotation', 'is_quotation' => 1, 'invoice_no' => 'Q-EDIT', 'final_total' => 10, 'transaction_date' => now()])->fresh();
+    }
+    public function test_offline_quotation_update_replays_once_and_preserves_draft_stock_and_payments()
+    {
+        $sale = $this->quotationFixture(); $input = $this->input(3); unset($input['registerId']);
+        $input['type'] = 'quotation.update'; $input['targetId'] = $sale->id; $input['version'] = OfflinePos::record($sale)['version']; $input['form']['status'] = 'quotation';
+        $first = $this->postJson('http://localhost/offline/drafts/sync', $input)->assertOk()->assertJson(['record' => ['id' => $sale->id, 'status' => 'draft', 'sub_status' => 'quotation', 'final_total' => 15]]);
+        $this->postJson('http://localhost/offline/drafts/sync', $input)->assertOk()->assertExactJson($first->json());
+        $this->assertSame(1, Transaction::count()); $this->assertSame(1, OfflineOperation::count());
+        $this->assertEquals(10, DB::table('variation_location_details')->value('qty_available')); $this->assertSame(0, DB::table('transaction_payments')->count());
+        $input['operationId'] = (string) Str::uuid(); $this->postJson('http://localhost/offline/drafts/sync', $input)->assertStatus(409);
+    }
+    public function test_offline_pos_quotation_edit_preserves_native_pos_flag_and_never_posts_stock_or_payments()
+    {
+        $sale = $this->quotationFixture(); $sale->is_direct_sale = 0; $sale->save(); $sale = $sale->fresh();
+        $input = $this->input(3); unset($input['registerId']); $input['type'] = 'quotation.update'; $input['targetId'] = $sale->id; $input['version'] = OfflinePos::record($sale)['version']; $input['form']['status'] = 'quotation';
+        $this->postJson('http://localhost/offline/drafts/sync', $input)->assertOk()->assertJson(['record' => ['status' => 'draft', 'sub_status' => 'quotation', 'final_total' => 15]]);
+        $this->assertEquals(0, $sale->fresh()->is_direct_sale);
+        $this->assertEquals(10, DB::table('variation_location_details')->value('qty_available'));
+        $this->assertSame(0, DB::table('transaction_payments')->count()); $this->assertSame(0, DB::table('cash_register_transactions')->count());
+    }
+    public function test_offline_quotation_conversion_uses_native_status_and_is_idempotent()
+    {
+        $sale = $this->quotationFixture();
+        $input = ['operationId' => (string) Str::uuid(), 'type' => 'quotation.convert', 'targetId' => $sale->id, 'version' => OfflinePos::record($sale)['version']];
+        $first = $this->postJson('http://localhost/offline/drafts/sync', $input)->assertOk()->assertJson(['record' => ['id' => $sale->id, 'status' => 'draft', 'sub_status' => 'proforma']]);
+        $this->postJson('http://localhost/offline/drafts/sync', $input)->assertOk()->assertExactJson($first->json());
+        $this->assertFalse(\App\Services\OfflineQuotations::scope(Transaction::query(), $this->actor)->whereKey($sale->id)->exists());
+        $this->assertSame(1, OfflineOperation::count()); $this->assertEquals(10, DB::table('variation_location_details')->value('qty_available'));
+    }
+    public function test_unsent_quotation_update_and_conversion_commit_together_once()
+    {
+        $sale = $this->quotationFixture(); $input = $this->input(3); unset($input['registerId']);
+        $input['type'] = 'quotation.update'; $input['targetId'] = $sale->id; $input['version'] = OfflinePos::record($sale)['version']; $input['form']['status'] = 'quotation'; $input['convertToProforma'] = true;
+        $first = $this->postJson('http://localhost/offline/drafts/sync', $input)->assertOk()->assertJson(['record' => ['sub_status' => 'proforma', 'final_total' => 15]]);
+        $this->postJson('http://localhost/offline/drafts/sync', $input)->assertOk()->assertExactJson($first->json());
+        $this->assertSame(1, Transaction::count()); $this->assertSame(1, OfflineOperation::count());
+    }
+    public function test_offline_quotation_delete_retries_without_duplicate_deletion_or_stock_changes()
+    {
+        $sale = $this->quotationFixture();
+        $native = \Mockery::mock(TransactionUtil::class)->makePartial(); $native->shouldReceive('isReturnExist')->andReturn(false); $native->shouldReceive('activityLog')->once(); $this->app->instance(TransactionUtil::class, $native);
+        $input = ['operationId' => (string) Str::uuid(), 'type' => 'quotation.delete', 'targetId' => $sale->id, 'version' => OfflinePos::record($sale)['version']];
+        $first = $this->postJson('http://localhost/offline/drafts/sync', $input)->assertOk()->assertJson(['record' => ['id' => $sale->id, 'deleted' => true]]);
+        $this->postJson('http://localhost/offline/drafts/sync', $input)->assertOk()->assertExactJson($first->json());
+        $this->assertNull(Transaction::find($sale->id)); $this->assertSame(1, OfflineOperation::count()); $this->assertEquals(10, DB::table('variation_location_details')->value('qty_available'));
+    }
+    public function test_offline_quotation_actions_check_scope_permissions_and_document_status()
+    {
+        $sale = $this->quotationFixture();
+        $input = ['operationId' => (string) Str::uuid(), 'type' => 'quotation.delete', 'targetId' => $sale->id, 'version' => str_repeat('0', 64)];
+        $this->postJson('http://localhost/offline/drafts/sync', $input)->assertStatus(409);
+        foreach (['business_id' => 2, 'location_id' => 2, 'sub_status' => 'proforma', 'status' => 'final', 'type' => 'sales_order'] as $field => $value) {
+            $old = $sale->$field; $sale->$field = $value; $sale->save(); $input['version'] = OfflinePos::record($sale->fresh())['version'];
+            $this->postJson('http://localhost/offline/drafts/sync', $input)->assertStatus(404); $sale->$field = $old; $sale->save();
+        }
+        $this->actor->shouldReceive('can')->with('quotation.view_all')->andReturn(false);
+        $sale->created_by = 22; $sale->save(); $input['version'] = OfflinePos::record($sale->fresh())['version'];
+        $this->postJson('http://localhost/offline/drafts/sync', $input)->assertStatus(404);
+        $this->actor->shouldReceive('can')->with('quotation.delete')->andReturn(false);
+        $this->postJson('http://localhost/offline/drafts/sync', $input)->assertStatus(403);
+        $this->assertSame(1, Transaction::count()); $this->assertSame(0, OfflineOperation::count());
+    }
+    public function test_offline_quotation_actions_preserve_paid_and_expired_records()
+    {
+        $sale = $this->quotationFixture();
+        DB::table('transaction_payments')->insert(['transaction_id' => $sale->id, 'amount' => 5]);
+        $input = ['operationId' => (string) Str::uuid(), 'type' => 'quotation.convert', 'targetId' => $sale->id, 'version' => OfflinePos::record($sale->fresh())['version']];
+        $this->postJson('http://localhost/offline/drafts/sync', $input)->assertStatus(409);
+        $input['type'] = 'quotation.delete'; $this->postJson('http://localhost/offline/drafts/sync', $input)->assertStatus(409);
+        DB::table('transaction_payments')->delete(); $this->transactions->shouldReceive('canBeEdited')->andReturn(false);
+        $input = $this->input(3); unset($input['registerId']); $input['type'] = 'quotation.update'; $input['targetId'] = $sale->id; $input['version'] = OfflinePos::record($sale->fresh())['version']; $input['form']['status'] = 'quotation';
+        $this->postJson('http://localhost/offline/drafts/sync', $input)->assertStatus(409);
+        $this->assertSame(0, OfflineOperation::count()); $this->assertEquals(10, $sale->fresh()->final_total);
+    }
+    public function test_unsent_quotation_create_and_proforma_conversion_are_atomic_and_idempotent()
+    {
+        $this->quotationFixture()->delete();
+        $this->transactions->shouldReceive('createSellTransaction')->withArgs(fn ($business, $input) => $input['sub_status'] === 'quotation')->once()->andReturnUsing(fn ($business, $input) => Transaction::create(['business_id' => $business, 'location_id' => 1, 'contact_id' => 1, 'created_by' => 11, 'is_direct_sale' => 1, 'type' => 'sell', 'status' => 'draft', 'sub_status' => 'quotation', 'is_quotation' => 1, 'invoice_no' => 'Q-CONVERT', 'final_total' => 10, 'transaction_date' => now()]));
+        $input = $this->input(); unset($input['registerId']); $input['type'] = 'quotation.create'; $input['form']['status'] = 'quotation'; $input['convertToProforma'] = true;
+        $first = $this->postJson('http://localhost/offline/drafts/sync', $input)->assertOk()->assertJson(['record' => ['sub_status' => 'proforma', 'status' => 'draft']]);
+        $this->postJson('http://localhost/offline/drafts/sync', $input)->assertOk()->assertExactJson($first->json());
+        $this->assertSame(1, Transaction::count()); $this->assertSame(1, OfflineOperation::count());
+        $this->assertEquals(10, DB::table('variation_location_details')->value('qty_available'));
+    }
+    public function test_existing_quotation_lines_can_remain_after_location_unassignment_but_new_lines_cannot()
+    {
+        $sale = $this->quotationFixture();
+        $line = $sale->sell_lines()->create(['product_id' => 1, 'variation_id' => 1, 'quantity' => 2, 'unit_price' => 5, 'unit_price_inc_tax' => 5]);
+        DB::table('product_locations')->delete();
+        $input = $this->input(3); unset($input['registerId']); $input['type'] = 'quotation.update'; $input['targetId'] = $sale->id; $input['version'] = OfflinePos::record($sale->fresh())['version']; $input['form']['status'] = 'quotation';
+        $this->postJson('http://localhost/offline/drafts/sync', $input)->assertStatus(422);
+        $input['form']['products'][0]['transaction_sell_lines_id'] = $line->id;
+        $this->postJson('http://localhost/offline/drafts/sync', $input)->assertOk()->assertJson(['record' => ['sub_status' => 'quotation', 'final_total' => 15]]);
+        $this->assertEquals(10, DB::table('variation_location_details')->value('qty_available')); $this->assertSame(0, DB::table('transaction_payments')->count());
     }
     private function actionInput(array $record, string $type, array $form): array
     {

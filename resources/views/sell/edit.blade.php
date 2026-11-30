@@ -877,6 +877,10 @@
 
 @section('javascript')
 @include('sell.partials.offline_sales_order')
+@if($transaction->type === 'sell' && $transaction->status === 'draft' && $transaction->sub_status === 'quotation')
+<script type="application/json" id="offline_draft_config">@json(\App\Services\OfflinePosData::config(auth()->user()) + ['allowed' => auth()->user()->can('direct_sell.access'), 'quotationPermissions' => \App\Services\OfflineQuotations::permissions(auth()->user())])</script>
+<script type="application/json" id="offline_quotation_record">@json(\App\Services\OfflinePos::record($transaction->fresh()))</script>
+@endif
 	<script src="{{ asset('js/pos.js?v=' . $asset_v) }}"></script>
 	<script src="{{ asset('js/product.js?v=' . $asset_v) }}"></script>
 	<script src="{{ asset('js/opening_stock.js?v=' . $asset_v) }}"></script>

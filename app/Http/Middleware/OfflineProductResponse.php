@@ -15,7 +15,7 @@ class OfflineProductResponse
         $categoryRead = ($request->input('type') ?? $request->input('category_type') ?? 'product') === 'product' &&
             preg_match('~^taxonomies(?:/create|/\d+/edit)?$~', $request->path());
         if ($request->isMethod('GET') && $request->user() &&
-            ($userRead || $request->path() === 'sells/drafts' || $categoryRead || $request->path() === 'contacts/customers' || preg_match('~^sells/pos/get_product_row/(?:\d+|null)/\d+$~', $request->path()) || preg_match('~^products(?:/create|/quick_add|/view/\d+|/\d+(?:/edit)?)?$~', $request->path())) && $response->isSuccessful()) {
+            ($userRead || in_array($request->path(), ['sells/drafts', 'sells/quotations'], true) || $categoryRead || $request->path() === 'contacts/customers' || preg_match('~^sells/pos/get_product_row/(?:\d+|null)/\d+$~', $request->path()) || preg_match('~^products(?:/create|/quick_add|/view/\d+|/\d+(?:/edit)?)?$~', $request->path())) && $response->isSuccessful()) {
             $response->headers->set('X-Offline-User', (string) $request->user()->id);
             $response->headers->set('X-Offline-Business', (string) $request->user()->business_id);
             $response->headers->set('Cache-Control', 'private, no-store');
