@@ -250,6 +250,8 @@ class StockAdjustmentController extends Controller
                 'msg' => __('stock_adjustment.stock_adjustment_added_successfully'),
             ];
 
+            if ($request->attributes->get('offline_adjustment_sync') && isset($stock_adjustment)) $request->attributes->set('offline_adjustment_id', $stock_adjustment->id);
+
             DB::commit();
         } catch (\Exception $e) {
             DB::rollBack();
@@ -339,7 +341,7 @@ class StockAdjustmentController extends Controller
             if (request()->ajax()) {
                 DB::beginTransaction();
 
-                $stock_adjustment = Transaction::where('id', $id)
+                $stock_adjustment = Transaction::where('business_id', request()->session()->get('user.business_id'))->where('id', $id)
                                     ->where('type', 'stock_adjustment')
                                     ->with(['stock_adjustment_lines'])
                                     ->first();

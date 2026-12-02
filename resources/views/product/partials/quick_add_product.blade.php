@@ -257,7 +257,7 @@
     // ========================================
     // CAPTURE BUTTON CLICK BEFORE ANYTHING ELSE
     // ========================================
-    $(document).on('click', '#submit_quick_product', async function(e) {
+    $(document).off('click.quickProductSave', '#submit_quick_product').on('click.quickProductSave', '#submit_quick_product', async function(e) {
         e.preventDefault();
         e.stopPropagation();
         e.stopImmediatePropagation();
@@ -272,6 +272,7 @@
         }
         
         var $submitBtn = $(this);
+        $quickForm = $submitBtn.closest('form#quick_add_product_form');
         var originalHtml = $submitBtn.html();
         
         // ========================================
@@ -342,7 +343,8 @@
             if (!window.offlineProducts || typeof window.offlineProducts.queueQuickForm !== 'function') {
                 throw new Error('Offline product support is unavailable. Reload the application online first.');
             }
-            await window.offlineProducts.queueQuickForm($quickForm[0]);
+            var operationId = await window.offlineProducts.queueQuickForm($quickForm[0]);
+            if (window.offlinePurchases?.onPage()) await offlinePurchases.addQuickProduct(operationId);
             // Success - close modal and reset
             $('.quick_add_product_modal').modal('hide');
             
@@ -355,7 +357,7 @@
                 resetForm($submitBtn, originalHtml);
             }, 500);
 
-            console.log('📝 Product saved offline:', formDataObj.name);
+            console.log('Product saved offline');
 
         } catch (error) {
             console.error('❌ Offline save error:', error);

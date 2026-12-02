@@ -418,6 +418,8 @@ class PurchaseController extends Controller
 
             PurchaseCreatedOrModified::dispatch($transaction);
 
+            if ($request->attributes->get('offline_purchase_sync')) $request->attributes->set('offline_purchase_id', $transaction->id);
+
             DB::commit();
 
             $output = ['success' => 1,

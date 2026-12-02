@@ -4,7 +4,7 @@
 		$check_decimal = $product->allow_decimal;
 		$check_decimal_second_unit = $product->su_allow_decimal;
 	@endphp
-	<tr data-variation_id="{{$product->variation_id}}">
+	<tr data-variation_id="{{$product->variation_id}}" data-brand-id="{{$product->brand_id ?? ''}}" data-category-id="{{$product->category_id ?? ''}}">
 		<td>
 			{{$product->product}}
 			@if($product->type == 'single')

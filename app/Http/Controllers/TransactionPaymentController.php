@@ -119,6 +119,7 @@ class TransactionPaymentController extends Controller
                 if (! empty($inputs['amount'])) {
                     $tp = TransactionPayment::create($inputs);
 
+
                     if (! empty($request->input('denominations'))) {
                         $this->transactionUtil->addCashDenominations($tp, $request->input('denominations'));
                     }
@@ -134,6 +135,8 @@ class TransactionPaymentController extends Controller
                 $this->transactionUtil->activityLog($transaction, 'payment_edited', $transaction_before);
 
                 DB::commit();
+
+                if ($request->attributes->get('offline_expense_payment_sync') && !empty($tp)) $request->attributes->set('offline_expense_payment_id', $tp->id);
             }
 
             $output = ['success' => true,

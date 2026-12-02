@@ -43,7 +43,7 @@ class ExpenseController extends Controller
      */
     public function index()
     {
-        if (! auth()->user()->can('all_expense.access') && ! auth()->user()->can('view_own_expense')) {
+        if (! auth()->user()->can('all_expense.access') && ! auth()->user()->can('view_own_expense') && !(request()->attributes->get('offline_template') && auth()->user()->can('expense.add'))) {
             abort(403, 'Unauthorized action.');
         }
 
@@ -175,6 +175,7 @@ class ExpenseController extends Controller
                                 </span>
                         </button>
                     <ul class="dropdown-menu dropdown-menu-left" role="menu">
+                    <li><a href="{{action(\'App\Http\Controllers\ExpenseController@show\', [$id])}}" class="btn-modal" data-href="{{action(\'App\Http\Controllers\ExpenseController@show\', [$id])}}" data-container=".view_modal"><i class="fa fa-eye"></i> @lang("messages.view")</a></li>
                     @if(auth()->user()->can("expense.edit"))
                         <li><a href="{{action(\'App\Http\Controllers\ExpenseController@edit\', [$id])}}"><i class="glyphicon glyphicon-edit"></i> @lang("messages.edit")</a></li>
                     @endif
@@ -369,6 +370,8 @@ class ExpenseController extends Controller
 
             event(new ExpenseCreatedOrModified($expense));
 
+            if ($request->attributes->get('offline_expense_sync')) $request->attributes->set('offline_expense_id', $expense->id);
+
             DB::commit();
 
             $output = ['success' => 1,
@@ -399,7 +402,9 @@ class ExpenseController extends Controller
      */
     public function show($id)
     {
-        //
+        abort_unless(\App\Services\OfflineExpenses::permissions(auth()->user())['view'], 403);
+        $record = \App\Services\OfflineExpenses::record(\App\Services\OfflineExpenses::scope(auth()->user())->findOrFail($id));
+        return view(request()->ajax() ? 'expense.partials.details' : 'expense.show', compact('record'));
     }
 
     /**
@@ -429,6 +434,10 @@ class ExpenseController extends Controller
         $expense = Transaction::where('business_id', $business_id)
                                 ->where('id', $id)
                                 ->first();
+        if (request()->attributes->get('offline_template') && (int) $id === 0) {
+            $expense = new Transaction(['type'=>'expense','final_total'=>0,'transaction_date'=>now(),'is_recurring'=>0]);
+            $expense->id = 987654321;
+        }
 
         $users = User::forDropdown($business_id, true, true);
 
@@ -481,6 +490,8 @@ class ExpenseController extends Controller
             $this->transactionUtil->activityLog($expense, 'edited');
 
             event(new ExpenseCreatedOrModified($expense));
+
+            if ($request->attributes->get('offline_expense_sync')) $request->attributes->set('offline_expense_id', $expense->id);
 
             $output = ['success' => 1,
                 'msg' => __('expense.expense_update_success'),

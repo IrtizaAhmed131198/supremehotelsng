@@ -2,7 +2,7 @@
 	<div class="modal-content">
 		<div class="modal-header">
 		    <button type="button" class="close no-print" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
-		    <h4 class="modal-title" id="modalTitle"> @lang('lang_v1.stock_transfer_details') (<b>@lang('purchase.ref_no'):</b> #{{ $sell_transfer->ref_no }})
+		    <h4 class="modal-title" id="modalTitle"> @lang('lang_v1.stock_transfer_details') (<b>@lang('purchase.ref_no'):</b> #<span data-offline-transfer="ref_no">{{ $sell_transfer->ref_no }}</span>)
 		    </h4>
 		</div>
 		<div class="modal-body">
@@ -10,7 +10,7 @@
 				  <div class="col-sm-4 invoice-col">
 				    @lang('lang_v1.location_from'):
 				    <address>
-				      <strong>{{ $location_details['sell']->name }}</strong>
+				      <strong data-offline-transfer="location_from">{{ $location_details['sell']->name }}</strong>
 				      
 				      @if(!empty($location_details['sell']->landmark))
 				        <br>{{$location_details['sell']->landmark}}
@@ -36,7 +36,7 @@
 				  <div class="col-md-4 invoice-col">
 				    @lang('lang_v1.location_to'):
 				    <address>
-				      <strong>{{ $location_details['purchase']->name }}</strong>
+				      <strong data-offline-transfer="location_to">{{ $location_details['purchase']->name }}</strong>
 				      
 				      @if(!empty($location_details['purchase']->landmark))
 				        <br>{{$location_details['purchase']->landmark}}
@@ -60,9 +60,9 @@
 				  </div>
 
 				  <div class="col-sm-4 invoice-col">
-				    <b>@lang('purchase.ref_no'):</b> #{{ $sell_transfer->ref_no }}<br/>
-				    <b>@lang('messages.date'):</b> {{ @format_date($sell_transfer->transaction_date) }}<br/>
-				    <b>@lang('sale.status'):</b> {{$statuses[$sell_transfer->status] ?? ''}}
+				    <b>@lang('purchase.ref_no'):</b> #<span data-offline-transfer="ref_no">{{ $sell_transfer->ref_no }}</span><br/>
+				    <b>@lang('messages.date'):</b> <span data-offline-transfer="transaction_date">{{ @format_date($sell_transfer->transaction_date) }}</span><br/>
+				    <b>@lang('sale.status'):</b> <span data-offline-transfer="status_label">{{$statuses[$sell_transfer->status] ?? ''}}</span>
 				  </div>
 				</div>
 
@@ -80,6 +80,7 @@
 				        @php 
 				          $total = 0.00;
 				        @endphp
+				        <tbody data-offline-transfer-lines>
 				        @foreach($sell_transfer->sell_lines as $sell_lines)
 				          <tr>
 				            <td>{{ $loop->iteration }}</td>
@@ -110,6 +111,7 @@
 				            $total += ($sell_lines->unit_price_inc_tax * $sell_lines->quantity);
 				          @endphp
 				        @endforeach
+				        </tbody>
 				      </table>
 				    </div>
 				  </div>
@@ -123,19 +125,19 @@
 				        <tr class="@cannot('view_purchase_price') show_price_with_permission no-print @endcan">
 				          <th >@lang('purchase.net_total_amount'): </th>
 				          <td></td>
-				          <td><span class="display_currency pull-right" data-currency_symbol="true">{{ $total }}</span></td>
+				          <td><span class="display_currency pull-right" data-currency_symbol="true" data-offline-transfer="net_total">{{ $total }}</span></td>
 				        </tr>
 				        @if( !empty( $sell_transfer->shipping_charges ) )
 				          <tr class="@cannot('view_purchase_price') show_price_with_permission no-print @endcan">
 				            <th>@lang('purchase.additional_shipping_charges'):</th>
 				            <td><b>(+)</b></td>
-				            <td><span class="display_currency pull-right" data-currency_symbol="true">{{ $sell_transfer->shipping_charges }}</span></td>
+				            <td><span class="display_currency pull-right" data-currency_symbol="true" data-offline-transfer="shipping_charges">{{ $sell_transfer->shipping_charges }}</span></td>
 				          </tr>
 				        @endif
 				        <tr class="@cannot('view_purchase_price') show_price_with_permission no-print @endcan">
 				          <th>@lang('purchase.purchase_total'):</th>
 				          <td></td>
-				          <td><span class="display_currency pull-right" data-currency_symbol="true" >{{ $sell_transfer->final_total }}</span></td>
+				          <td><span class="display_currency pull-right" data-currency_symbol="true"  data-offline-transfer="final_total">{{ $sell_transfer->final_total }}</span></td>
 				        </tr>
 				      </table>
 				    </div>
@@ -144,7 +146,7 @@
 				<div class="row">
 				  <div class="col-sm-6">
 				    <strong>@lang('purchase.additional_notes'):</strong><br>
-				    <p class="well well-sm no-shadow bg-gray">
+				    <p class="well well-sm no-shadow bg-gray" data-offline-transfer="additional_notes">
 				      @if($sell_transfer->additional_notes)
 				        {{ $sell_transfer->additional_notes }}
 				      @else

@@ -6240,7 +6240,7 @@ class TransactionUtil extends Util
         }
 
         $transaction_data['total_before_tax'] = $transaction_data['final_total'];
-        $tax_id = !empty($request->input('tax_id')) ? $request->input('tax_id') : $transaction->tax_id;
+        $tax_id = $request->has('tax_id') ? $request->input('tax_id') : $transaction->tax_id;
         if (!empty($tax_id)) {
             $transaction_data['tax_id'] = $tax_id;
             $tax_details = TaxRate::find($tax_id);

@@ -110,6 +110,9 @@
   </div>
 
 {!! Form::close() !!}
+@if($expense->exists)
+<script type="application/json" id="offline_expense_record">{!! json_encode(\App\Services\OfflineExpenses::record($expense), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!}</script>
+@endif
 </section>
 @stop
 @section('javascript')

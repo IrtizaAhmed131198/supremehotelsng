@@ -404,6 +404,8 @@ class StockTransferController extends Controller
                 'msg' => __('lang_v1.stock_transfer_added_successfully'),
             ];
 
+            if ($request->attributes->get('offline_transfer_sync')) $request->attributes->set('offline_transfer_id', $sell_transfer->id);
+
             DB::commit();
         } catch (\Exception $e) {
             DB::rollBack();
@@ -500,13 +502,13 @@ class StockTransferController extends Controller
                 }
 
                 //Get sell transfer transaction
-                $sell_transfer = Transaction::where('id', $id)
+                $sell_transfer = Transaction::where('business_id', request()->session()->get('user.business_id'))->where('id', $id)
                                     ->where('type', 'sell_transfer')
                                     ->with(['sell_lines'])
                                     ->first();
 
                 //Get purchase transfer transaction
-                $purchase_transfer = Transaction::where('transfer_parent_id', $sell_transfer->id)
+                $purchase_transfer = Transaction::where('business_id', $sell_transfer->business_id)->where('transfer_parent_id', $sell_transfer->id)
                                     ->where('type', 'purchase_transfer')
                                     ->with(['purchase_lines'])
                                     ->first();
@@ -514,14 +516,12 @@ class StockTransferController extends Controller
                 //Check if any transfer stock is deleted and delete purchase lines
                 $purchase_lines = $purchase_transfer->purchase_lines;
                 foreach ($purchase_lines as $purchase_line) {
-                    if ($purchase_line->quantity_sold > 0) {
+                    if ($purchase_line->quantity_sold > 0 || $purchase_line->quantity_adjusted > 0 || $purchase_line->quantity_returned > 0 || ($purchase_line->mfg_quantity_used ?? 0) > 0) {
                         return ['success' => 0,
                             'msg' => __('lang_v1.stock_transfer_cannot_be_deleted'),
                         ];
                     }
                 }
-
-                event( new StockTransferCreatedOrModified($sell_transfer, 'deleted'));
 
                 DB::beginTransaction();
                 //Get purchase lines from transaction_sell_lines_purchase_lines and decrease quantity_sold
@@ -530,16 +530,17 @@ class StockTransferController extends Controller
                 $products = []; //variation_id as array
 
                 foreach ($sell_lines as $sell_line) {
-                    $purchase_sell_line = TransactionSellLinesPurchaseLines::where('sell_line_id', $sell_line->id)->first();
-
-                    if (! empty($purchase_sell_line)) {
+                    $mappings = TransactionSellLinesPurchaseLines::where('sell_line_id', $sell_line->id)->get();
+                    foreach ($mappings as $purchase_sell_line) {
                         //Decrease quntity sold from purchase line
                         PurchaseLine::where('id', $purchase_sell_line->purchase_line_id)
-                                ->decrement('quantity_sold', $sell_line->quantity);
+                                ->decrement('quantity_sold', $purchase_sell_line->quantity);
 
                         $deleted_sell_purchase_ids[] = $purchase_sell_line->id;
 
-                        //variation details
+                    }
+                    if ($sell_transfer->status === 'final') {
+                        // Reverse the quantity actually moved, once per sell line.
                         if (isset($products[$sell_line->variation_id])) {
                             $products[$sell_line->variation_id]['quantity'] += $sell_line->quantity;
                             $products[$sell_line->variation_id]['product_id'] = $sell_line->product_id;

@@ -1,6 +1,6 @@
 # Offline Work — Scope aur Current Status
 
-Last reviewed: 29 November 2026
+Last reviewed: 3 December 2026
 Project: `supremehotelsng`
 
 ## Maqsad
@@ -23,6 +23,12 @@ Yeh document current working tree ke code ki bunyaad par banaya gaya hai. POS cr
 | POS list actions | Native View/Payments/Invoice URL snapshots; Delete, Shipping, Sell Return, invoice activation aur email/SMS notification ki offline queue |
 | Direct Draft Create | `sells/create?status=draft`: prepared native form, product/customer search, local draft queue aur idempotent reconnect sync |
 | Sales Orders | Existing create/list/view/edit/delete, filters, product/customer lookup, local order IDs aur permitted status updates; reconnect par idempotent server sync |
+| Purchase Entries | Prepared native list/create pages, supplier/product lookup, local create queue aur duplicate-safe server confirmation |
+| Purchase Orders | Prepared native list/create pages, supplier/product rows aur create synchronization; shared status server par confirm hota hai |
+| Purchase Requisitions | Prepared native list/create pages, location ke low-stock products, local requests aur create synchronization |
+| Stock Adjustments | Prepared native list/create/View pages, location products, local create/delete queue aur confirmed stock deduction/reversal |
+| Stock Transfers | Prepared native list/create/View pages, source product lookup, local create/delete queue aur confirmed stock synchronization |
+| Expenses | Prepared native list/create/edit/View pages, expense lookups, local create/update/delete queue aur versioned server confirmation |
 | Inventory Requests | Create/update/delete, approve aur accept operations ki sync handling |
 | Users | Offline forms/data aur dedicated user synchronization |
 | Variation Templates | Dedicated local adapter aur synchronization |
@@ -363,3 +369,83 @@ Existing dropdown, buttons, modals aur forms ka native markup use hota hai. Is u
 ## Handover Status
 
 Current working tree mein offline-related existing files ki modifications aur naye untracked files dono maujood hain. POS create aur supporting flows ki implementation aur automated verification maujood hain. Browser checklist aur upar diye gaye online-only workflows ko release review mein madde nazar rakhna hai.
+
+## Purchases Offline Update - 2 December 2026
+
+- `/purchases`, `/purchase-order`, `/purchase-requisition` aur in ke `/create` pages online workspace preparation mein download hote hain. Har page ko alag online visit karna zaroori nahi; preparation complete hona zaroori hai.
+- Existing Blade forms aur purchase calculation scripts use hote hain. Downloaded supplier/product search, native purchase rows aur location-wise low-stock requisition products offline available hain. Requisition brand/category filters prepared product rows use karte hain.
+- New entries `purchase.create` operations ke taur par scoped IndexedDB queue mein save hoti hain. Pending list ka View / edit exact saved form dobara kholta hai, including while connected. Never-sent entries aur confirmed validation failures correct kiye ja sakte hain; uncertain server outcomes overwrite nahi hote.
+- `POST /offline/purchases/sync` same account, current create permission, module settings, subscription, supplier, product, tax/unit aur assigned location dobara validate karta hai. Native purchase/order/requisition store engine server par run hota hai. Business lock aur `offline_operations` fingerprint retry par duplicate creation rokte hain.
+- Purchase stock/accounting aur shared order/request state server acceptance ke baad confirm hote hain. Sirf matching operation confirmation queue remove karti hai; failures device par rehte hain. Accepted reference local result mein rehti hai jab tak downloaded list refresh ho.
+- Scope new standalone entries hai. Existing confirmed records ke edit/delete, order-to-purchase/requisition-to-order linked conversions, payments, attachments aur approval/status actions online hain. Offline list mein confirmed records ke remote mutation controls expose nahi hote. Quick supplier/product creation existing directory/catalogue workflow ka separate scope hai.
+- Initial online login, offline session expiry (8 hours), Web Locks, account/location isolation aur MD ke existing storage rules apply rehte hain. Shell/workspace version 48 aur asset cache version 9 hai.
+
+### Verification
+
+- `php artisan test --filter='OfflinePurchasesTest|OfflineWorkspaceTest'`: 10 passed; isolated SQLite in-memory database. Purchase endpoint tests native engines ko stub karte hain; actual stock/accounting posting browser end-to-end test ka substitute nahi hain.
+- `node --test tests/offline/purchases.cjs tests/offline/products-worker.cjs`: 29 passed. Covers native page opening, unvisited forms, saved-form reopening, account isolation, product/location identities, repeated local saves and matching sync acceptance.
+- Full JavaScript suite: 203 passed, 1 existing failure in `tests/offline/workspace.cjs:55`. Failed-download test expects an empty store although preparation persists its request cooldown metadata. Same failure reproduced with HEAD's original `offline-workspace.js`; unrelated production request pacing was not changed.
+- PHP and JavaScript syntax checks passed. Authenticated browser clicks, physical disconnect/reconnect aur actual purchase accounting/stock posting is session mein verify nahi hue.
+
+### Use
+
+1. Online login ke baad reload karein aur **Offline pages and saved data ready** ka wait karein.
+2. Offline mode mein Purchases / Purchase Orders / Purchase Requisitions ka list ya Add page kholein.
+3. Downloaded data se form fill karke save karein; pending entry isi device par rehti hai.
+4. Valid same-account online session par synchronization hone dein. Server rejection ho to pending form/error review karein; approval/payment/upload ke liye online workflow use karein.
+### Purchase search / Add New Inventory fixes - 2 December 2026
+
+- Purchase page ki preparation ab purchase products/suppliers/requisition references ko unrelated POS batches se pehle download karti hai. Empty ya incomplete local catalogue par misleading no-products result ke bajaye preparation ka actionable message milta hai.
+- Add New Inventory (native Quick Add Product modal) ka Save handler namespace ke saath replace hota hai aur clicked button ka current form use karta hai. Removed previous modal ki unit/name selection dobara read nahi hoti. Successful offline save ke baad undefined `formDataObj` reference bhi remove hua.
+- Nayi offline inventory base-unit ke prepared native purchase row se foran purchase table mein add hoti hai aur offline search mein milti hai. Local IDs aur product-create operation ka link browser mein persist hota hai. Purchase sync product ki confirmed server product/variation IDs ka intezar karti hai; unresolved dependency purchase ko device se delete nahi karti.
+- Workspace/shell v49 aur assets v10 purane prepared modal/scripts ko refresh karte hain. Online reload aur offline preparation complete karna zaroori hai; browser data/unsynced queue clear nahi karni.
+- Read-only native fixture: `tests/fixtures/offline-purchases-browser.php`. Isolated Chrome: `tests/browser/purchases.cjs`. Actual native product autocomplete/add, repeated modal unit selection/save, new local inventory search/add, purchase queuing aur inventory-sync dependency passed. Production writes browser transport se blocked the; product/purchase stock ya accounting records create nahi hue. Existing TinyMCE icon-loading console warnings remain.
+- Latest focused checks: 39 purchase/product/worker JavaScript tests, 1 purchase preparation priority test, 10 backend purchase/workspace tests passed. Prior full-suite failed-download cooldown-metadata assertion remains the previously documented baseline issue.
+### Offline purchase payments - 3 December 2026
+
+- Purchase create ki zero-payment restriction remove hui. Partial/full payments aur multiple payment rows, method, account, note, paid-on date aur non-sensitive references ab purchase ke saath local queue aur saved native form mein preserve hote hain.
+- Reconnect par native `createOrUpdatePaymentLines` same purchase transaction mein payments post karta hai; native payment status calculation paid/partial/due confirm karti hai. Operation UUID/fingerprint aur business lock payment retries ko duplicate records banane se rokte hain. Matching response local confirmed payment status bhi rakhti hai.
+- Server location-specific current payment methods, finite non-negative amounts, business-owned open accounts, new-payment identity aur aggregate supplier advance balance validate karta hai. Existing payment IDs/refunds, card credentials aur order/requisition payment posting reject hote hain. Pending errors purchase ko device par retain karti hain.
+- Payment amounts native main-currency number format use karte hain, purchase-line currency parsing se alag. Server account and current advance-balance checks final hain. Card authorization/credentials offline scope ka hissa nahi.
+- Workspace/shell v50, assets v11. Online reload aur preparation update chahiye; unsynced browser data clear nahi karna.
+- Verification: 13 backend purchase/workspace tests and 31 purchase/worker JavaScript checks passed. Isolated SQLite uses native payment-row posting and payment status calculation for partial/full and split cash/bank payments; duplicate replay records remain single. Accounting event listeners are faked in these isolated endpoint tests. Isolated Chrome verified a nonzero payment in both the queued purchase payload and saved native form snapshot; no production financial records were written.
+- Earlier purchase sections ke payments-online-only notes is update se supersede hote hain. Existing confirmed purchase editing, attachments aur linked conversions ka previous scope unchanged hai.
+### Stock Transfers offline - 3 December 2026
+
+- `/stock-transfers`, `/stock-transfers/create` aur prepared existing/local `/stock-transfers/{id}` View URLs offline khulte hain. Initial online workspace preparation reusable native pages, existing records aur assigned-source product rows download karti hai; Create ko pehle individually visit karna zaroori nahi.
+- Native autocomplete, unit/lot/quantity/price rows, Save, View modal aur Delete confirmation retained hain. Offline Save ke baad normal `/stock-transfers` list redirect hota hai. Pending create list/View mein visible rehti hai; direct View close list par return karta hai. Confirmed local links server IDs par resolve hote hain.
+- Current transfer page products ko unrelated POS batches se pehle prepare karti hai. Source-wise stock, product/variation identity aur native row indexes retained hain. Completed pending transfers local source availability reserve karti hain; new destination stock server acceptance se pehle available assume nahi hota.
+- `transfer.create` / `transfer.delete` scoped queue operations `POST /offline/stock-transfers/sync` use karti hain. Current identity, module/create/delete permission, subscription, both business-owned assigned locations, product/location, units/multipliers, positive quantities, lot availability aur aggregate current source stock server par validate hote hain. Totals server recalculate karta hai. Native engine paired sell/purchase transfers aur stock movements create karta hai.
+- Existing deletion record/line/mapping version aur allowed edit period check karti hai. Used, adjusted, returned/manufactured stock ya insufficient destination stock wali reversal reject hoti hai aur queue retained rehti hai. Never-sent local create ko delete karne se sirf uski local queue cancel hoti hai; uncertain creates delete/overwrite nahi hotin.
+- Business lock, operation UUID/fingerprint aur matching response duplicate creation/reversal rokte hain. Confirmed stock source/destination transfer catalogue ko update karti hai; older retry newer stock confirmation overwrite nahi karti. Unsent/failed entries browser mein remain karti hain.
+- Native delete source mappings ab har purchase lot ki mapped quantity decrement karti hain aur actually transferred quantity once reverse karti hain. Unmapped completed transfers bhi actual moved stock reverse karte hain. Duplicate pre-transaction delete event remove hua; source/target reads business scoped hain.
+- Scope create/list/View/delete hai. Edit/status transitions aur dedicated invoice generation existing online workflows hain. Local stock last snapshot aur pending reservations par depend karta hai; final server stock checks authoritative rehte hain.
+- Workspace/shell v51 aur assets v12. Online reload aur **Offline pages and saved data ready** complete hone dein; pending browser data clear na karein.
+
+Verification:
+
+- 20 combined backend purchase/transfer/workspace tests passed in isolated SQLite. Transfer tests cover native paired create confirmation (selected utility seams stubbed), native delete/reversal, split-lot reversal, duplicate replay, recalculated units/totals, stock limits, business/location scope and consumed/version-conflict rejection.
+- 82 relevant JavaScript transfer/purchase/inventory/POS/worker tests plus 2 module-preparation priority checks passed. Covers local create/View/delete, pending stock reservation, immutable uncertain operations, matching acceptance, alias mapping, cache authorization and confirmed stock freshness.
+- Read-only fixture `tests/fixtures/offline-transfers-browser.php` and isolated Chrome check `tests/browser/stock-transfers.cjs` passed native list → unvisited offline Create → product search/add → Save redirect → pending list/View/direct View → Delete. Existing server transfer deletion queued with its version. Browser server writes were blocked; production stock/transactions were not changed. PHP/JS syntax and diff checks passed.
+### Stock Adjustments offline - 3 December 2026
+
+- `/stock-adjustments`, `/stock-adjustments/create` aur prepared existing/local `/stock-adjustments/{id}` View URLs offline khulte hain. Current page adjustment product catalogue ko unrelated POS downloads se pehle prepare karti hai. Reusable native forms aur assets preparation mein download hote hain; har Add page ko individually online visit karna zaroori nahi.
+- Original product autocomplete, lot/quantity/price rows, normal/abnormal adjustment type, recovered amount, notes, View modal aur Delete confirmation use hote hain. Offline Save locally queue hota hai aur normal adjustments list par redirect karta hai. Pending adjustment list/View/direct View mein visible rehti hai; direct View close list par return karta hai.
+- `adjustment.create/delete` operations `/offline/stock-adjustments/sync` par replay hoti hain. Server active identity/business, enabled module, permission, assigned location, owned active stock-tracked product/variation, base-unit whole-number rules, lot availability aur aggregate current stock validate karta hai. Total server recalculate karta hai; native engine stock reduce karta hai aur adjustment/purchase mapping events retain karta hai.
+- Delete latest record/line/mapping fingerprint verify karke native quantity and purchase-adjustment mapping reversal karta hai. Never-sent local create delete uski local queue cancel karti hai. Attempted uncertain creates overwrite/delete nahi hote; conflicts/errors local data retain karte hain. Business lock + operation UUID/fingerprint duplicate deduction/reversal prevent karte hain. Native destroy query business scoped hai.
+- Pending completed transfers aur adjustments shared source reservations mein count hote hain. Server confirmations both transfer/adjustment catalogues ke stocks update karti hain; older retry newer confirmed quantity overwrite nahi karti. Zero-stock assigned locations ke native row templates bhi prepare hote hain, taake confirmed stock restoration/incoming transfer ke baad existing prepared product add ho sake.
+- Workspace/shell v52 aur assets v13. Initial online reload aur **Offline pages and saved data ready** required hai. Browser storage/unsynced queue clear na karein. Local quantities saved snapshots hain; final stock and accounting changes server confirmation par hote hain.
+- Verification: 25 combined backend purchase/adjustment/transfer/workspace tests passed in isolated SQLite; native adjustment create/delete and lot-mapping reversal tested with selected utility/event seams isolated. 90 relevant JavaScript module/worker checks plus 3 preparation priority checks passed.
+- Read-only fixture `tests/fixtures/offline-adjustments-browser.php` and isolated Chrome check `tests/browser/stock-adjustments.cjs` passed native list → unvisited offline Create → product search/add → Save redirect → list/View/direct View → Delete, including an existing record's versioned delete queue. Production server writes were blocked; production stock/adjustment records were not changed. Syntax and diff checks passed.
+
+### Expenses offline - 3 December 2026
+
+- `/expenses`, `/expenses/create`, aur downloaded existing/local `/expenses/{id}` and `/expenses/{id}/edit` offline khulte hain. Native forms, lookup options, edit assets aur record snapshots workspace preparation mein download hote hain. Create ko individually online visit karna zaroori nahi. Expense page apne records unrelated POS batches se pehle prepare karti hai.
+- Native expense form mein product lines nahi hotin. Location, category/subcategory, employee, contact, tax, payment method/account options available hain. Dynamic subcategories local references se milti hain. List mein date/search/field filters, signed refund totals aur native footer attributes retained hain.
+- Offline Save/Update local queue persist karke `/expenses` par redirect karta hai. Local View, direct View URL, Edit aur native Delete confirmation available hain. Direct View close list par return karta hai. Unsent local edit original create/payment payload merge karta hai; unsent local create delete sirf queue cancel karta hai. Existing unsent update delete mein original version preserve karta hai. Attempted uncertain operations immutable hain.
+- `expense.create/update/delete` dedicated `/offline/expenses/sync` endpoint use karti hain. Active identity, business, subscription, module/action permissions, ownership/assigned locations, category relationships, employee/contact/tax ownership, amount, payment methods/accounts aur reference uniqueness server par recheck hote hain. Receipt UUID/fingerprint aur business lock duplicate financial posting/deletion prevent karte hain.
+- Native ExpenseController/TransactionUtil engine creates, payments, edit and deletion perform karta hai. Standard expense create POS cash-register payment path use nahi karta. Existing edit existing payments/type preserve karta hai aur total paid se kam nahi ho sakta; paid expense ka location/payee change reject hota hai. Empty tax selection ab old tax clear karti hai. Recurring schedule and expense refunds supported hain; refunds recurring nahi ho sakte. Attachments online select/upload karni hain; credentials offline persist nahi hote.
+- Update/delete version expense, payments, cash-register/account transactions aur recurring children cover karta hai. Changed record/payment ya closed original register operation ko conflict deta hai aur saved queue retain hoti hai. Native previously empty Expense View ab scoped expense-specific details/payment view hai.
+- Workspace/shell v53, assets v14. Online reload ke baad **Offline pages and saved data ready** complete hone dein. Unsynced browser storage clear na karein; server confirmation final hai.
+- Verification: 31 combined backend expense/purchase/adjustment/transfer/workspace tests, 97 relevant JavaScript module/worker tests aur 4 preparation priority checks passed. Expense endpoint tests native payment posting, edit/payment preservation/tax clearing, deletion, duplicate replay, scope, validation, recurring/refund and changed-payment/closed-register conflicts cover karte hain. Accounting event listeners isolated/faked hain.
+- Read-only fixture `tests/fixtures/offline-expenses-browser.php` aur isolated Chrome `tests/browser/expenses.cjs` passed unvisited offline create, lookups, Save redirect, list/View/direct View, local and existing record edit, native Delete and reload persistence. Browser server writes blocked the; production expense/payment/accounting records change nahi hue. Existing full-suite workspace cooldown-metadata assertion remains the previously documented baseline issue.

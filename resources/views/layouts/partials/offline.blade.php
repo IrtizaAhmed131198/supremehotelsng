@@ -44,3 +44,14 @@
 <script src="{{ asset('js/offline-quotations-data.js') }}"></script>
 <script src="{{ asset('js/offline-drafts.js') }}"></script>
 <script src="{{ asset('js/offline-discounts.js') }}"></script>
+
+<script src="{{ asset('js/offline-purchases.js') }}"></script>
+
+<script src="{{ asset('js/offline-stock-transfers-data.js') }}"></script>
+<script src="{{ asset('js/offline-stock-transfers.js') }}"></script>
+
+<script src="{{ asset('js/offline-stock-adjustments-data.js') }}"></script>
+<script src="{{ asset('js/offline-stock-adjustments.js') }}"></script>
+
+<script src="{{ asset('js/offline-expenses-data.js') }}"></script>
+<script src="{{ asset('js/offline-expenses.js') }}"></script>

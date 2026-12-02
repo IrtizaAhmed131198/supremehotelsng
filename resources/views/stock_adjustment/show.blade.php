@@ -2,13 +2,13 @@
 	<div class="modal-content">
 		<div class="modal-header">
 		    <button type="button" class="close no-print" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
-		    <h4 class="modal-title" id="modalTitle"> @lang('lang_v1.stock_adjustment_details') (<b>@lang('purchase.ref_no'):</b> #{{ $stock_adjustment->ref_no }})
+            <h4 class="modal-title" id="modalTitle"> @lang('lang_v1.stock_adjustment_details') (<b>@lang('purchase.ref_no'):</b> #<span data-offline-adjustment="ref_no">{{ $stock_adjustment->ref_no }}</span>)
 		    </h4>
 		</div>
 		<div class="modal-body">
 		  	<div class="row">
 			    <div class="col-sm-12">
-			      <p class="pull-right"><b>@lang('messages.date'):</b> {{ @format_date($stock_adjustment->transaction_date) }}</p>
+                  <p class="pull-right"><b>@lang('messages.date'):</b> <span data-offline-adjustment="transaction_date">{{ @format_date($stock_adjustment->transaction_date) }}</span></p>
 			    </div>
 			</div>
 			<div class="row invoice-info">
@@ -16,7 +16,7 @@
     				@lang('business.business'):
 			     	 <address>
 			        <strong>{{ $stock_adjustment->business->name }}</strong>
-			        {{ $stock_adjustment->location->name }}
+                    <span data-offline-adjustment="location_name">{{ $stock_adjustment->location->name }}</span>
 			        @if(!empty($stock_adjustment->location->landmark))
 			          <br>{{$stock_adjustment->location->landmark}}
 			        @endif
@@ -33,10 +33,10 @@
 			    </div>
 
 			    <div class="col-sm-4 invoice-col">
-			      	<b>@lang('purchase.ref_no'):</b> #{{ $stock_adjustment->ref_no }}<br/>
-			      	<b>@lang('messages.date'):</b> {{ @format_date($stock_adjustment->transaction_date) }}<br/>
-			      	<b>@lang('stock_adjustment.adjustment_type'):</b> {{ __('stock_adjustment.' . $stock_adjustment->adjustment_type) }}<br>
-			      	<b>@lang('stock_adjustment.reason_for_stock_adjustment'):</b> {{ $stock_adjustment->additional_notes }}<br>
+                      <b>@lang('purchase.ref_no'):</b> #<span data-offline-adjustment="ref_no">{{ $stock_adjustment->ref_no }}</span><br/>
+                      <b>@lang('messages.date'):</b> <span data-offline-adjustment="transaction_date">{{ @format_date($stock_adjustment->transaction_date) }}</span><br/>
+                      <b>@lang('stock_adjustment.adjustment_type'):</b> <span data-offline-adjustment="adjustment_label">{{ __('stock_adjustment.' . $stock_adjustment->adjustment_type) }}</span><br>
+                      <b>@lang('stock_adjustment.reason_for_stock_adjustment'):</b> <span data-offline-adjustment="additional_notes">{{ $stock_adjustment->additional_notes }}</span><br>
 			    </div>
     		</div>
 
@@ -53,7 +53,8 @@
 								<th class="@cannot('view_purchase_price') show_price_with_permission no-print @endcan">@lang('sale.unit_price')</th>
 								<th class="@cannot('view_purchase_price') show_price_with_permission no-print @endcan">@lang('sale.subtotal')</th>
 							</tr>
-							@foreach( $stock_adjustment->stock_adjustment_lines as $stock_adjustment_line )
+                            <tbody data-offline-adjustment-lines>
+                            @foreach( $stock_adjustment->stock_adjustment_lines as $stock_adjustment_line )
 								<tr>
 									<td>
 										{{ $stock_adjustment_line->variation->full_name }}
@@ -76,6 +77,7 @@
 									</td>
 								</tr>
 							@endforeach
+                            </tbody>
 						</table>
       				</div>
      			</div>
@@ -84,11 +86,11 @@
 				        <table class="table no-border @cannot('view_purchase_price') show_price_with_permission no-print @endcan">
 				          	<tr>
 				            	<th>@lang('stock_adjustment.total_amount'): </th>
-				            	<td><span class="display_currency pull-right" data-currency_symbol="true">{{ $stock_adjustment->final_total }}</span></td>
+                                <td><span class="display_currency pull-right" data-currency_symbol="true" data-offline-adjustment="final_total">{{ $stock_adjustment->final_total }}</span></td>
 				          	</tr>
 				          	<tr>
 				            	<th>@lang('stock_adjustment.total_amount_recovered'): </th>
-				            	<td><span class="display_currency pull-right" data-currency_symbol="true">{{ $stock_adjustment->total_amount_recovered }}</span></td>
+                                <td><span class="display_currency pull-right" data-currency_symbol="true" data-offline-adjustment="total_amount_recovered">{{ $stock_adjustment->total_amount_recovered }}</span></td>
 				          	</tr>
 				      	</table>
 				  	</div>

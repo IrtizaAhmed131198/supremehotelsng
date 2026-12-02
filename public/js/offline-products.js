@@ -224,6 +224,7 @@
         try {
             const operationId = await queueQuickForm(form, action);
             if (form.id === 'quick_add_product_form' && window.offlinePos?.isLocal()) await offlinePos.addQuickProduct(operationId);
+            if (form.id === 'quick_add_product_form' && window.offlinePurchases?.onPage()) await offlinePurchases.addQuickProduct(operationId);
             window.onbeforeunload = null;
             notify('Product saved on this device. SKU and other validation will occur during synchronization.');
             if (form.id === 'quick_add_product_form') { if (window.jQuery) jQuery(form).closest('.modal').modal('hide'); form.reset(); delete form.dataset.offlineOperation; }

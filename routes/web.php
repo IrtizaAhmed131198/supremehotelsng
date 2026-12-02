@@ -81,6 +81,10 @@ Route::get('/offline/workspace/templates', [\App\Http\Controllers\OfflineWorkspa
 Route::post('/offline/inventory-requests/sync', [\App\Http\Controllers\OfflineInventoryRequestsController::class, 'synchronize'])->middleware(['auth', 'SetSessionData', 'throttle:120,1']);
 Route::post('/offline/pos/sync', [\App\Http\Controllers\OfflinePosController::class, 'synchronize'])->middleware(['auth', 'SetSessionData', 'throttle:120,1']);
 Route::post('/offline/drafts/sync', [\App\Http\Controllers\OfflineDraftController::class, 'synchronize'])->middleware(['auth', 'SetSessionData', 'throttle:120,1']);
+Route::post('/offline/expenses/sync', [\App\Http\Controllers\OfflineExpensesController::class, 'synchronize'])->middleware(['auth', 'SetSessionData', 'throttle:120,1']);
+Route::post('/offline/stock-adjustments/sync', [\App\Http\Controllers\OfflineStockAdjustmentsController::class, 'synchronize'])->middleware(['auth', 'SetSessionData', 'throttle:120,1']);
+Route::post('/offline/stock-transfers/sync', [\App\Http\Controllers\OfflineStockTransfersController::class, 'synchronize'])->middleware(['auth', 'SetSessionData', 'throttle:120,1']);
+Route::post('/offline/purchases/sync', [\App\Http\Controllers\OfflinePurchasesController::class, 'synchronize'])->middleware(['auth', 'SetSessionData', 'throttle:120,1']);
 Route::post('/offline/sales-order/sync', [\App\Http\Controllers\OfflineSalesOrdersController::class, 'synchronize'])->middleware(['auth', 'SetSessionData', 'throttle:120,1']);
 Route::post('/offline/pos/actions/sync', [\App\Http\Controllers\OfflinePosActionsController::class, 'synchronize'])->middleware(['auth', 'SetSessionData', 'throttle:120,1']);
 Route::post('/offline/pos/expenses/sync', [\App\Http\Controllers\OfflinePosExpensesController::class, 'synchronize'])->middleware(['auth', 'SetSessionData', 'throttle:120,1']);

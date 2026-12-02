@@ -1,6 +1,36 @@
 (function (root) {
     'use strict';
     root.offlineDashboardPolicy = {
+        expensePaymentRoute(value,base){
+            const url=new URL(value,base),app=new URL(base);if(url.origin!==app.origin||!url.pathname.startsWith(app.pathname))return null;
+            const match=url.pathname.slice(app.pathname.length).replace(/\/$/,'').match(/^payments\/(add_payment\/)?(\d+|local-[a-f0-9-]+)$/);return match?{kind:match[1]?'addPayment':'payments',id:match[2]}:null;
+        },
+        expenseRoute(value, base) {
+            const url=new URL(value,base),app=new URL(base);if(url.origin!==app.origin||!url.pathname.startsWith(app.pathname))return null;
+            const path=url.pathname.slice(app.pathname.length).replace(/\/$/,'');if(path==='expenses')return{kind:'list'};if(path==='expenses/create')return{kind:'create'};
+            const match=path.match(/^expenses\/(\d+|local-[a-f0-9-]+)(\/edit)?$/);return match?{kind:match[2]?'edit':'view',id:match[1]}:null;
+        },
+        adjustmentRoute(value, base) {
+            const url=new URL(value,base),app=new URL(base);if(url.origin!==app.origin||!url.pathname.startsWith(app.pathname))return null;
+            const path=url.pathname.slice(app.pathname.length).replace(/\/$/,'');
+            if(path==='stock-adjustments')return{kind:'list'};if(path==='stock-adjustments/create')return{kind:'create'};
+            const match=path.match(/^stock-adjustments\/(\d+|local-[a-f0-9-]+)$/);return match?{kind:'view',id:match[1]}:null;
+        },
+        transferRoute(value, base) {
+            const url = new URL(value, base), app = new URL(base);
+            if (url.origin !== app.origin || !url.pathname.startsWith(app.pathname)) return null;
+            const path = url.pathname.slice(app.pathname.length).replace(/\/$/, '');
+            if (path === 'stock-transfers') return { kind: 'list' };
+            if (path === 'stock-transfers/create') return { kind: 'create' };
+            const match = path.match(/^stock-transfers\/(\d+|local-[a-f0-9-]+)$/);
+            return match ? { kind: 'view', id: match[1] } : null;
+        },
+        purchaseRoute(value, base) {
+            const url = new URL(value, base), app = new URL(base);
+            if (url.origin !== app.origin || !url.pathname.startsWith(app.pathname)) return null;
+            const match = url.pathname.slice(app.pathname.length).replace(/\/$/, '').match(/^(purchases|purchase-order|purchase-requisition)(\/create)?$/);
+            return match ? { module: match[1], kind: match[2] ? 'create' : 'list' } : null;
+        },
         posRoute(value, base) {
             const url = new URL(value, base), app = new URL(base); if (url.origin !== app.origin || !url.pathname.startsWith(app.pathname)) return null;
             const path = url.pathname.slice(app.pathname.length).replace(/\/$/, '');
@@ -39,8 +69,9 @@
             return url.origin === app.origin && url.pathname.replace(/\/$/, '') === new URL('sells/drafts', base).pathname;
         },
         moduleRoute(value, base) {
+            if(this.expensePaymentRoute(value,base))return true;
             if (this.draftRoute(value, base) || this.quotationRoute(value, base) || this.quotationListRoute(value, base) || this.draftListRoute(value, base)) return true;
-            return ['discountRoute', 'salesOrderRoute', 'posRoute', 'inventoryRoute', 'productRoute', 'userRoute', 'directoryRoute', 'variationRoute', 'priceGroupRoute', 'unitRoute', 'categoryRoute', 'brandRoute', 'warrantyRoute'].some(name => Boolean(this[name](value, base)));
+            return ['expenseRoute', 'adjustmentRoute', 'transferRoute', 'purchaseRoute', 'discountRoute', 'salesOrderRoute', 'posRoute', 'inventoryRoute', 'productRoute', 'userRoute', 'directoryRoute', 'variationRoute', 'priceGroupRoute', 'unitRoute', 'categoryRoute', 'brandRoute', 'warrantyRoute'].some(name => Boolean(this[name](value, base)));
         },
         directoryRoute(value, base) {
             const url = new URL(value, base), app = new URL(base);

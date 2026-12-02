@@ -55,7 +55,7 @@ class PurchaseRequisitionController extends Controller
      */
     public function index()
     {
-        if (! auth()->user()->can('purchase_requisition.view_all') && ! auth()->user()->can('purchase_requisition.view_own')) {
+        if (! auth()->user()->can('purchase_requisition.view_all') && ! auth()->user()->can('purchase_requisition.view_own') && !(request()->attributes->get('offline_template') && auth()->user()->can('purchase_requisition.create'))) {
             abort(403, 'Unauthorized action.');
         }
 
@@ -245,6 +245,8 @@ class PurchaseRequisitionController extends Controller
             $purchase_requisition = Transaction::create($transaction_data);
             $purchase_requisition->purchase_lines()->createMany($purchase_lines);
 
+            if ($request->attributes->get('offline_purchase_sync')) $request->attributes->set('offline_purchase_id', $purchase_requisition->id);
+
             DB::commit();
 
             $output = ['success' => 1,
@@ -419,6 +421,8 @@ class PurchaseRequisitionController extends Controller
             }
 
             $products = $query->select(
+                'p.brand_id',
+                'p.category_id',
                 'p.name as product',
                 'p.type',
                 'p.sku',

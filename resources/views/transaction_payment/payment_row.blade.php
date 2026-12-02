@@ -32,7 +32,7 @@
           @if(in_array($transaction->type, ['sell', 'sell_return']))
             <strong>@lang('sale.invoice_no'): </strong>{{ $transaction->invoice_no }}
           @else
-            <strong>@lang('purchase.ref_no'): </strong>{{ $transaction->ref_no }}
+            <strong>@lang('purchase.ref_no'): </strong><span data-offline-expense="ref_no">{{ $transaction->ref_no }}</span>
           @endif
           @if(!empty($transaction->location))
             <br>
@@ -42,7 +42,7 @@
         </div>
         <div class="col-md-4">
           <div class="well">
-            <strong>@lang('sale.total_amount'): </strong><span class="display_currency" data-currency_symbol="true">{{ $transaction->final_total }}</span><br>
+            <strong>@lang('sale.total_amount'): </strong><span class="display_currency" data-currency_symbol="true" data-offline-expense="final_total">{{ $transaction->final_total }}</span><br>
             <strong>@lang('purchase.payment_note'): </strong>
             @if(!empty($transaction->additional_notes))
             {{ $transaction->additional_notes }}

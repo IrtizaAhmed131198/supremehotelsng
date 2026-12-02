@@ -45,7 +45,7 @@ function setup() {
     };
     context.self = context;
     const sandbox = vm.createContext(context);
-    context.importScripts = url => { for (const file of ['offline-dashboard-policy.js', 'offline-workspace-render.js', 'offline-inventory-data.js', 'offline-pos-data.js', 'offline-sales-orders-data.js', 'offline-quotations-data.js']) if (url.endsWith(file)) vm.runInContext(fs.readFileSync(path.join(root, 'js', file), 'utf8'), sandbox); };
+    context.importScripts = url => { for (const file of ['offline-dashboard-policy.js', 'offline-workspace-render.js', 'offline-inventory-data.js', 'offline-pos-data.js', 'offline-stock-adjustments-data.js', 'offline-stock-transfers-data.js', 'offline-expenses-data.js', 'offline-sales-orders-data.js', 'offline-quotations-data.js']) if (url.endsWith(file)) vm.runInContext(fs.readFileSync(path.join(root, 'js', file), 'utf8'), sandbox); };
     vm.runInContext(fs.readFileSync(path.join(root, 'serviceworker.js'), 'utf8'), sandbox);
     async function navigate(route) {
         let response; const work = [];
@@ -56,6 +56,58 @@ function setup() {
     }
     return { state, navigate, records };
 }
+
+test('expenses open unvisited list/create/View/edit with pending changes and enforce scope and permission',async()=>{
+    const s=setup(),bundle={expenses:{permissions:{view:true,create:true,update:true},allowedLocations:[1],categories:[],edit:'<html><form action="/expenses/987654321"><input name="final_total" value="0"></form></html>'},pages:{expenses:'<html>Expense list</html>','expenses/create':'<html>Expense create</html>'}};
+    s.records.set(JSON.stringify(['owner-1','workspace','templates']),{data:bundle});s.records.set(JSON.stringify(['owner-1','expense-records','8']),{data:{record:{id:8,location_id:1,form:{final_total:'100'}}}});s.state.offline=true;
+    assert.match(await(await s.navigate('expenses')).text(),/Expense list/);assert.match(await(await s.navigate('expenses/create')).text(),/Expense create/);assert.match(await(await s.navigate('expenses/8')).text(),/Expense list/);assert.match(await(await s.navigate('expenses/8/edit')).text(),/value="100"/);
+    s.state.queue=[{type:'expense.update',payload:{targetId:8,form:{final_total:'125'},display:{location_id:1}}}];assert.match(await(await s.navigate('expenses/8/edit')).text(),/value="125"/);
+    bundle.expenses.permissions.update=false;assert.equal((await s.navigate('expenses/8/edit')).status,403);bundle.expenses.allowedLocations=[2];assert.equal((await s.navigate('expenses/8')).status,403);bundle.expenses.allowedLocations=[1];
+    s.state.queue=[{type:'expense.delete',payload:{targetId:8},status:'pending'}];assert.equal((await s.navigate('expenses/8')).status,404);s.state.scope='another';assert.equal((await s.navigate('expenses/create')).status,503);
+});
+
+test('stock adjustments open unvisited list/create/view pages and enforce deletion and account/location access', async () => {
+    const s=setup(),bundle={stockAdjustments:{permissions:{view:true,create:true},allowedLocations:[1]},pages:{'stock-adjustments':'<html>Native adjustment list</html>','stock-adjustments/create':'<html>Native adjustment create</html>'}};
+    s.records.set(JSON.stringify(['owner-1','workspace','templates']),{data:bundle});s.records.set(JSON.stringify(['owner-1','adjustment-records','8']),{data:{record:{id:8,location_id:1}}});s.state.offline=true;
+    assert.match(await(await s.navigate('stock-adjustments')).text(),/Native adjustment list/);assert.match(await(await s.navigate('stock-adjustments/create')).text(),/Native adjustment create/);assert.match(await(await s.navigate('stock-adjustments/8')).text(),/Native adjustment list/);
+    bundle.stockAdjustments.allowedLocations=[2];assert.equal((await s.navigate('stock-adjustments/8')).status,403);bundle.stockAdjustments.allowedLocations=[1];
+    s.state.queue=[{type:'adjustment.delete',payload:{targetId:8},status:'pending'}];assert.equal((await s.navigate('stock-adjustments/8')).status,404);s.state.scope='another';assert.equal((await s.navigate('stock-adjustments/create')).status,503);
+});
+
+test('stock transfers open unvisited list/create/view pages and enforce deletion and account/location access', async () => {
+    const s=setup(), bundle={stockTransfers:{permissions:{view:true,create:true},allowedLocations:[1,2]},pages:{'stock-transfers':'<html>Native transfers list</html>','stock-transfers/create':'<html>Native transfer create</html>'}};
+    s.records.set(JSON.stringify(['owner-1','workspace','templates']),{data:bundle});
+    s.records.set(JSON.stringify(['owner-1','transfer-records','8']),{data:{record:{id:8,location_id:1,transfer_location_id:2}}});s.state.offline=true;
+    assert.match(await(await s.navigate('stock-transfers')).text(),/Native transfers list/);assert.match(await(await s.navigate('stock-transfers/create')).text(),/Native transfer create/);
+    assert.match(await(await s.navigate('stock-transfers/8')).text(),/Native transfers list/);
+    bundle.stockTransfers.allowedLocations=[1];assert.equal((await s.navigate('stock-transfers/8')).status,403);bundle.stockTransfers.allowedLocations=[1,2];
+    s.state.queue=[{type:'transfer.delete',payload:{targetId:8},status:'pending'}];assert.equal((await s.navigate('stock-transfers/8')).status,404);
+    s.state.scope='another';assert.equal((await s.navigate('stock-transfers/create')).status,503);
+});
+
+test('purchase entries, orders and requisitions open unvisited native list and create pages offline', async () => {
+    const s = setup(), bundle = { purchases: {}, pages: {} };
+    for (const module of ['purchases', 'purchase-order', 'purchase-requisition']) {
+        bundle.purchases[module] = true;
+        bundle.pages[module] = '<html>Native list ' + module + '</html>';
+        bundle.pages[module + '/create'] = '<html>Native form ' + module + '</html>';
+    }
+    s.records.set(JSON.stringify(['owner-1', 'workspace', 'templates']), { data: bundle }); s.state.offline = true;
+    for (const module of Object.keys(bundle.purchases)) {
+        assert.match(await (await s.navigate(module)).text(), new RegExp('Native list ' + module));
+        assert.match(await (await s.navigate(module + '/create')).text(), new RegExp('Native form ' + module));
+    }
+    s.state.scope = 'another-account'; assert.equal((await s.navigate('purchases/create')).status, 503);
+});
+
+test('queued purchase forms reopen exact saved data even while the network is available', async () => {
+    const s = setup(), bundle = { purchases: { purchases: true }, pages: { 'purchases/create': '<html>Empty form</html>' } };
+    s.records.set(JSON.stringify(['owner-1', 'workspace', 'templates']), { data: bundle });
+    s.state.queue = [{ id: 'saved-operation', type: 'purchase.create', payload: { module: 'purchases', html: '<html>Saved supplier and quantity</html>' } }];
+    assert.match(await (await s.navigate('purchases/create?offline_purchase=saved-operation')).text(), /Saved supplier and quantity/);
+    bundle.purchases.purchases = false;
+    assert.equal((await s.navigate('purchases/create?offline_purchase=saved-operation')).status, 503);
+});
 
 test('POS opens prepared original pages and queued local edits without visiting each sale online', async () => {
     const s = setup(), html = '<html><body><form action="/pos" id="add_pos_sell_form"><input name="status" value="draft"><input name="payment[0][card_number]" value="private-pan">Original POS layout</form></body></html>';

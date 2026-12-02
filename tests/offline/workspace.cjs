@@ -25,6 +25,46 @@ function setup(withJQuery = false) {
     vm.runInContext(fs.readFileSync(path.join(root, 'offline-workspace.js'), 'utf8'), vm.createContext(context));
     return { context, stored, requests, bundle, module, owner, events, api: context.offlineWorkspace, transport: settings => transport(settings) };
 }
+test('stock adjustment pages prepare adjustment products before unrelated POS batches', async () => {
+    const s=setup(),nativeTimeout=s.context.setTimeout;
+    s.context.offlineDashboardPolicy={adjustmentRoute:()=>({kind:'create'})};s.context.setTimeout=(work,delay)=>delay<=7000?(queueMicrotask(work),0):nativeTimeout(work,delay);
+    s.bundle.modules=[{path:'pos/products',collection:'pos-products',params:{}},{path:'stock-adjustments/products',collection:'adjustment-products',params:{}}];s.stored.set('workspace:templates',{data:s.bundle});
+    s.context.fetch=async(url,options)=>{s.requests.push({url,options});return{ok:true,headers:{get:()=> 'application/json'},json:async()=>({modules:Object.fromEntries(Object.keys(JSON.parse(options.body).cursors).map(path=>[path,{entries:[],ids:[],next:0,complete:true}]))})};};
+    await s.api.start();assert.deepEqual(Object.keys(JSON.parse(s.requests[0].options.body).cursors),['stock-adjustments/products']);
+});
+
+test('expense pages prepare expense records before unrelated POS batches',async()=>{
+    const s=setup(),nativeTimeout=s.context.setTimeout;s.context.offlineDashboardPolicy={expenseRoute:()=>({kind:'create'})};s.context.setTimeout=(work,delay)=>delay<=7000?(queueMicrotask(work),0):nativeTimeout(work,delay);
+    s.bundle.modules=[{path:'pos/products',collection:'pos-products',params:{}},{path:'expenses',collection:'expense-records',params:{}}];s.stored.set('workspace:templates',{data:s.bundle});
+    s.context.fetch=async(url,options)=>{s.requests.push({url,options});return{ok:true,headers:{get:()=> 'application/json'},json:async()=>({modules:Object.fromEntries(Object.keys(JSON.parse(options.body).cursors).map(path=>[path,{entries:[],ids:[],next:0,complete:true}]))})};};await s.api.start();assert.deepEqual(Object.keys(JSON.parse(s.requests[0].options.body).cursors),['expenses']);
+});
+
+test('stock transfer pages prepare transfer products before unrelated POS batches', async () => {
+    const s=setup(),nativeTimeout=s.context.setTimeout;
+    s.context.offlineDashboardPolicy={transferRoute:()=>({kind:'create'})};s.context.setTimeout=(work,delay)=>delay<=7000?(queueMicrotask(work),0):nativeTimeout(work,delay);
+    s.bundle.modules=[{path:'pos/products',collection:'pos-products',params:{}},{path:'stock-transfers/products',collection:'transfer-products',params:{}}];s.stored.set('workspace:templates',{data:s.bundle});
+    s.context.fetch=async(url,options)=>{s.requests.push({url,options});return{ok:true,headers:{get:()=> 'application/json'},json:async()=>({modules:Object.fromEntries(Object.keys(JSON.parse(options.body).cursors).map(path=>[path,{entries:[],ids:[],next:0,complete:true}]))})};};
+    await s.api.start();assert.deepEqual(Object.keys(JSON.parse(s.requests[0].options.body).cursors),['stock-transfers/products']);
+});
+
+test('purchase pages prepare their product catalogue before unrelated POS batches', async () => {
+    const s = setup(), nativeTimeout = s.context.setTimeout;
+    s.context.offlineDashboardPolicy = { purchaseRoute: () => ({ module: 'purchases', kind: 'create' }) };
+    s.context.setTimeout = (work, delay) => delay <= 7000 ? (queueMicrotask(work), 0) : nativeTimeout(work, delay);
+    s.bundle.modules = [
+        { path: 'pos/products', collection: 'pos-products', params: {} },
+        { path: 'purchase-data/products', collection: 'purchase-products', params: {} },
+    ];
+    s.stored.set('workspace:templates', { data: s.bundle });
+    s.context.fetch = async (url, options) => {
+        s.requests.push({ url, options });
+        return { ok: true, headers: { get: () => 'application/json' }, json: async () => ({ modules: Object.fromEntries(Object.keys(JSON.parse(options.body).cursors).map(path => [path, { entries: [], ids: [], next: 0, complete: true }])) }) };
+    };
+    await s.api.start();
+    assert.deepEqual(Object.keys(JSON.parse(s.requests[0].options.body).cursors), ['purchase-data/products']);
+    assert.deepEqual(Object.keys(JSON.parse(s.requests[1].options.body).cursors), ['pos/products']);
+});
+
 test('one reusable template request plus one data batch; ordinary online navigation sends no further workspace requests', async () => {
     const s = setup(); await s.api.start(); assert.equal(s.requests.length, 2); assert.equal(s.requests[0].options.method, 'GET'); assert.equal(s.requests[1].options.method, 'POST');
     await s.api.start(); assert.equal(s.requests.length, 2); assert.match(s.context.offlineApp.workspaceStatus, /ready/);

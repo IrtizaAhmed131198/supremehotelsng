@@ -7,16 +7,19 @@ importScripts(new URL('js/offline-dashboard-policy.js', APP_BASE).href);
 importScripts(new URL('js/offline-workspace-render.js', APP_BASE).href);
 importScripts(new URL('js/offline-inventory-data.js', APP_BASE).href);
 importScripts(new URL('js/offline-pos-data.js', APP_BASE).href);
+importScripts(new URL('js/offline-expenses-data.js', APP_BASE).href);
+importScripts(new URL('js/offline-stock-adjustments-data.js', APP_BASE).href);
+importScripts(new URL('js/offline-stock-transfers-data.js', APP_BASE).href);
 importScripts(new URL('js/offline-sales-orders-data.js', APP_BASE).href);
 importScripts(new URL('js/offline-quotations-data.js', APP_BASE).href);
-const CACHE = 'innfusion-shell-v47:' + APP_BASE.pathname;
-const SHELL = ['js/offline-discounts.js', 'offline.html', 'css/offline.css', 'js/offline-store.js', 'js/offline-drafts.js', 'js/offline-quotations-data.js', 'js/offline-sales-orders-data.js', 'js/offline-sales-orders.js',
+const CACHE = 'innfusion-shell-v54:' + APP_BASE.pathname;
+const SHELL = ['js/offline-expenses-data.js', 'js/offline-expenses.js', 'js/offline-stock-adjustments-data.js', 'js/offline-stock-adjustments.js', 'js/offline-stock-transfers-data.js', 'js/offline-stock-transfers.js', 'js/offline-purchases.js', 'js/offline-discounts.js', 'offline.html', 'css/offline.css', 'js/offline-store.js', 'js/offline-drafts.js', 'js/offline-quotations-data.js', 'js/offline-sales-orders-data.js', 'js/offline-sales-orders.js',
     'js/sync-manager.js', 'js/offline-handler.js', 'js/offline-catalogue.js',
     'js/offline-dashboard.js', 'js/offline-dashboard-policy.js', 'js/offline-dashboard-data.js',
     'js/offline-dashboard-filters.js', 'js/offline-products-data.js', 'js/offline-products.js', 'js/offline-users.js', 'js/offline-variations.js', 'js/offline-price-groups.js', 'js/offline-units.js', 'js/offline-categories.js', 'js/offline-brands.js', 'js/offline-warranties.js', 'js/offline-directory.js', 'js/offline-workspace-render.js', 'js/offline-workspace.js', 'js/offline-inventory-data.js', 'js/offline-inventory.js', 'js/offline-pos-data.js', 'js/offline-pos.js', 'js/offline-pos-actions.js'].map(path => new URL(path, APP_BASE).href);
 
 function dashboardCache(active) {
-    return 'innfusion-dashboard-assets-v8:' + APP_BASE.pathname + ':' + encodeURIComponent(active.scope);
+    return 'innfusion-dashboard-assets-v15:' + APP_BASE.pathname + ':' + encodeURIComponent(active.scope);
 }
 
 function productPageKey(value) {
@@ -125,6 +128,15 @@ self.addEventListener('fetch', event => {
         event.respondWith((async () => {
             let networkResponse;
             try {
+                if (offlineDashboardPolicy.purchaseRoute(url.href, APP_BASE.href) && url.searchParams.has('offline_purchase')) throw new Error('Preserve the saved local purchase.');
+                const expensePayment=offlineDashboardPolicy.expensePaymentRoute(url.href,APP_BASE.href);
+                if(expensePayment&&(await offlineExpensesData.state()).get(expensePayment.id))throw new Error('Use the scoped expense payment page.');
+                const expenseRoute = offlineDashboardPolicy.expenseRoute(url.href, APP_BASE.href);
+                if (expenseRoute?.id && (expenseRoute.id.startsWith('local-') || (await offlineStore.get('workspace', 'templates'))?.data.expenses)) throw new Error('Use the scoped expense page and preserve pending edits.');
+                const adjustmentRoute = offlineDashboardPolicy.adjustmentRoute(url.href, APP_BASE.href);
+                if (adjustmentRoute?.kind === 'view' && (adjustmentRoute.id.startsWith('local-') || (await offlineStore.get('workspace', 'templates'))?.data.stockAdjustments)) throw new Error('Use the scoped prepared adjustment view.');
+                const transferRoute = offlineDashboardPolicy.transferRoute(url.href, APP_BASE.href);
+                if (transferRoute?.kind === 'view' && (transferRoute.id.startsWith('local-') || (await offlineStore.get('workspace', 'templates'))?.data.stockTransfers)) throw new Error('Use the scoped prepared transfer view.');
                 const orderRoute = offlineDashboardPolicy.salesOrderRoute(url.href, APP_BASE.href);
                 if (orderRoute?.id) {
                     if ((await offlineQuotationsData.state()).get(orderRoute.id)?.pending_operation) throw new Error('Preserve local quotation changes.');
@@ -162,6 +174,62 @@ self.addEventListener('fetch', event => {
                 }
                 const bundle = (await offlineStore.get('workspace', 'templates'))?.data;
                 if (bundle) {
+                    const payment=offlineDashboardPolicy.expensePaymentRoute(url.href,APP_BASE.href);
+                    if(payment){const record=(await offlineExpensesData.state()).get(payment.id),config=bundle.expenses;
+                        if(!record)return new Response('This expense is unavailable or deleted on this device.',{status:404});
+                        if(!config?.permissions.view||(payment.kind==='addPayment'&&!config.permissions.payment))return new Response('Expense payment permission is required.',{status:403});
+                        if(config.allowedLocations!=='all'&&!config.allowedLocations.map(String).includes(String(record.location_id)))return new Response('Expense location is not assigned.',{status:403});
+                        if(!bundle.pages.expenses)throw new Error('Prepare the expense list online first.');
+                        return new Response(bundle.pages.expenses,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
+                    }
+                    const expense=offlineDashboardPolicy.expenseRoute(url.href,APP_BASE.href);
+                    if(expense){
+                        const config=bundle.expenses;if(!config?.permissions.view||(expense.kind==='create'&&!config.permissions.create))return new Response('Expense permission is required.',{status:403});
+                        let html;
+                        if(expense.id){const record=(await offlineExpensesData.state()).get(expense.id);if(!record)return new Response('This expense is unavailable or deleted on this device.',{status:404});
+                            if(config.allowedLocations!=='all'&&!config.allowedLocations.map(String).includes(String(record.location_id)))return new Response('Expense location is not assigned.',{status:403});
+                            if(expense.kind==='edit'){if(!(String(record.id).startsWith('local-')?config.permissions.create:config.permissions.update))return new Response('Expense edit permission is required.',{status:403});html=offlineExpensesData.edit(record,config,bundle,APP_BASE.href);}
+                        }
+                        html=html||bundle.pages['expenses'+(expense.kind==='create'?'/create':'')];if(!html)throw new Error('Prepare expense pages online first.');
+                        return new Response(html,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
+                    }
+                    const adjustment = offlineDashboardPolicy.adjustmentRoute(url.href, APP_BASE.href);
+                    if (adjustment) {
+                        const config=bundle.stockAdjustments;
+                        if(!config?.permissions.view||(adjustment.kind==='create'&&!config.permissions.create))return new Response('Stock adjustment permission is required.',{status:403});
+                        if(adjustment.kind==='view'){
+                            const record=(await offlineStockAdjustmentsData.state()).get(adjustment.id);
+                            if(!record)return new Response('This adjustment is unavailable or deleted on this device.',{status:404});
+                            if(config.allowedLocations!=='all'&&!config.allowedLocations.map(String).includes(String(record.location_id)))return new Response('Adjustment location is not assigned.',{status:403});
+                        }
+                        const html=bundle.pages['stock-adjustments'+(adjustment.kind==='create'?'/create':'')];if(!html)throw new Error('Prepare stock adjustment pages online first.');
+                        return new Response(html,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
+                    }
+                    const transfer = offlineDashboardPolicy.transferRoute(url.href, APP_BASE.href);
+                    if (transfer) {
+                        const config = bundle.stockTransfers;
+                        if (!config?.permissions.view || (transfer.kind === 'create' && !config.permissions.create)) return new Response('Stock transfer permission is required.', { status: 403 });
+                        if (transfer.kind === 'view') {
+                            const record = (await offlineStockTransfersData.state()).get(transfer.id);
+                            if (!record) return new Response('This stock transfer is unavailable or deleted on this device.', { status: 404 });
+                            if (config.allowedLocations !== 'all' && ![record.location_id, record.transfer_location_id].every(id => config.allowedLocations.map(String).includes(String(id)))) return new Response('Transfer locations are not assigned.', { status: 403 });
+                        }
+                        const html = bundle.pages['stock-transfers' + (transfer.kind === 'create' ? '/create' : '')];
+                        if (!html) throw new Error('Prepare stock transfer pages online first.');
+                        return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+                    }
+                    const purchase = offlineDashboardPolicy.purchaseRoute(url.href, APP_BASE.href);
+                    if (purchase) {
+                        const pendingId = url.searchParams.get('offline_purchase');
+                        if (pendingId) {
+                            const item = (await offlineStore.pending()).find(row => row.id === pendingId && row.type === 'purchase.create' && row.payload.module === purchase.module);
+                            if (!bundle.purchases?.[purchase.module] || !item?.payload.html) throw new Error('This saved purchase is unavailable.');
+                            return new Response(item.payload.html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+                        }
+                        const key = purchase.module + (purchase.kind === 'create' ? '/create' : '');
+                        if (!bundle.purchases?.[purchase.module] || !bundle.pages[key]) throw new Error('Prepare purchase pages online first.');
+                        return new Response(bundle.pages[key], { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+                    }
                     if (offlineDashboardPolicy.discountRoute(url.href, APP_BASE.href)) {
                         if (!bundle.discounts?.allowed || !bundle.pages.discount) throw new Error('Prepare Discounts online first.');
                         return new Response(bundle.pages.discount, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
@@ -183,7 +251,13 @@ self.addEventListener('fetch', event => {
                         if (!bundle.drafts?.allowed || !html) throw new Error('Prepare the draft form online first.');
                         return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
                     }
-                    const orderRoute = offlineDashboardPolicy.salesOrderRoute(url.href, APP_BASE.href);
+                    const expenseRoute = offlineDashboardPolicy.expenseRoute(url.href, APP_BASE.href);
+                if (expenseRoute?.id && (expenseRoute.id.startsWith('local-') || (await offlineStore.get('workspace', 'templates'))?.data.expenses)) throw new Error('Use the scoped expense page and preserve pending edits.');
+                const adjustmentRoute = offlineDashboardPolicy.adjustmentRoute(url.href, APP_BASE.href);
+                if (adjustmentRoute?.kind === 'view' && (adjustmentRoute.id.startsWith('local-') || (await offlineStore.get('workspace', 'templates'))?.data.stockAdjustments)) throw new Error('Use the scoped prepared adjustment view.');
+                const transferRoute = offlineDashboardPolicy.transferRoute(url.href, APP_BASE.href);
+                if (transferRoute?.kind === 'view' && (transferRoute.id.startsWith('local-') || (await offlineStore.get('workspace', 'templates'))?.data.stockTransfers)) throw new Error('Use the scoped prepared transfer view.');
+                const orderRoute = offlineDashboardPolicy.salesOrderRoute(url.href, APP_BASE.href);
                     if (orderRoute?.id) {
                         const quote = (await offlineQuotationsData.state()).get(orderRoute.id);
                         if (quote) {

@@ -75,7 +75,7 @@ class PurchaseOrderController extends Controller
      */
     public function index()
     {
-        if (! auth()->user()->can('purchase_order.view_all') && ! auth()->user()->can('purchase_order.view_own')) {
+        if (! auth()->user()->can('purchase_order.view_all') && ! auth()->user()->can('purchase_order.view_own') && !(request()->attributes->get('offline_template') && auth()->user()->can('purchase_order.create'))) {
             abort(403, 'Unauthorized action.');
         }
 
@@ -416,6 +416,8 @@ class PurchaseOrderController extends Controller
             }
 
             $this->transactionUtil->activityLog($transaction, 'added');
+
+            if ($request->attributes->get('offline_purchase_sync')) $request->attributes->set('offline_purchase_id', $transaction->id);
 
             DB::commit();
 
