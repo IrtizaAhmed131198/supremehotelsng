@@ -1,0 +1,9 @@
+<?php
+namespace App\Services;
+use App\{Account,AccountType,OfflineOperation};
+use Illuminate\Support\Facades\DB;
+class OfflineAccountTypes
+{
+ public static function state($user){return AccountType::where('business_id',$user->business_id)->get(['id','name','parent_account_type_id','business_id','updated_at']);}
+ public function sync($user,array $input):array{$action=explode('.',$input['type'])[1];return DB::transaction(function()use($user,$input,$action){$old=OfflineOperation::where('business_id',$user->business_id)->where('user_id',$user->id)->where('operation_id',$input['operationId'])->first();if($old)return $old->result;$form=$input['form']??[];$id=$input['targetId']??null;$type=$id?AccountType::where('business_id',$user->business_id)->lockForUpdate()->findOrFail($id):null;if($action==='delete'){abort_if(Account::where('business_id',$user->business_id)->where('account_type_id',$id)->exists(),422,'This account type is used by an account.');$type->delete();}else{validator($form,['name'=>'required|string|max:191','parent_account_type_id'=>'nullable|integer'])->validate();if(!empty($form['parent_account_type_id']))abort_unless(AccountType::where('business_id',$user->business_id)->whereNull('parent_account_type_id')->whereKey($form['parent_account_type_id'])->exists(),422,'Select a valid parent account type.');if($type){abort_if((int)$form['parent_account_type_id']===$type->id,422,'An account type cannot be its own parent.');$type->update($form);}else{$type=AccountType::create($form+['business_id'=>$user->business_id]);}}$result=['accepted'=>true,'operationId'=>$input['operationId'],'record'=>$type?->only(['id','name','parent_account_type_id','business_id'])];OfflineOperation::create(['business_id'=>$user->business_id,'user_id'=>$user->id,'operation_id'=>$input['operationId'],'fingerprint'=>hash('sha256',json_encode($input,JSON_THROW_ON_ERROR)),'result'=>$result]);return $result;},3);}
+}

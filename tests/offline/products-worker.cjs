@@ -65,6 +65,10 @@ test('expenses open unvisited list/create/View/edit with pending changes and enf
     bundle.expenses.permissions.update=false;assert.equal((await s.navigate('expenses/8/edit')).status,403);bundle.expenses.allowedLocations=[2];assert.equal((await s.navigate('expenses/8')).status,403);bundle.expenses.allowedLocations=[1];
     s.state.queue=[{type:'expense.delete',payload:{targetId:8},status:'pending'}];assert.equal((await s.navigate('expenses/8')).status,404);s.state.scope='another';assert.equal((await s.navigate('expenses/create')).status,503);
 });
+test('expense payment URLs reopen scoped native pages offline and reject deleted or unauthorized records',async()=>{
+    const s=setup(),bundle={expenses:{permissions:{view:true,payment:true},allowedLocations:[1]},pages:{expenses:'<html>Native expense payment host</html>'}};s.records.set(JSON.stringify(['owner-1','workspace','templates']),{data:bundle});s.records.set(JSON.stringify(['owner-1','expense-records','8']),{data:{record:{id:8,location_id:1}}});s.state.offline=true;
+    assert.match(await(await s.navigate('payments/8')).text(),/Native expense payment host/);assert.match(await(await s.navigate('payments/add_payment/8')).text(),/Native expense payment host/);bundle.expenses.permissions.payment=false;assert.equal((await s.navigate('payments/add_payment/8')).status,403);bundle.expenses.allowedLocations=[2];assert.equal((await s.navigate('payments/8')).status,403);bundle.expenses.allowedLocations=[1];s.state.queue=[{type:'expense.delete',payload:{targetId:8},status:'pending'}];assert.equal((await s.navigate('payments/8')).status,404);s.state.scope='another';assert.equal((await s.navigate('payments/8')).status,503);
+});
 
 test('stock adjustments open unvisited list/create/view pages and enforce deletion and account/location access', async () => {
     const s=setup(),bundle={stockAdjustments:{permissions:{view:true,create:true},allowedLocations:[1]},pages:{'stock-adjustments':'<html>Native adjustment list</html>','stock-adjustments/create':'<html>Native adjustment create</html>'}};

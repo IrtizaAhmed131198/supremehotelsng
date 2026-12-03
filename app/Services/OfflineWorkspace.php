@@ -1,6 +1,7 @@
 <?php
 
 namespace App\Services;
+use App\Services\OfflineAccounts;
 
 use App\Http\Controllers\{BrandController, ContactController, CustomerGroupController, ManageUserController, ProductController, SellingPriceGroupController, TaxonomyController, UnitController, VariationTemplateController, WarrantyController};
 use Illuminate\Http\Request;
@@ -8,7 +9,7 @@ use Illuminate\Support\Facades\{Cache, Facade, URL};
 
 class OfflineWorkspace
 {
-    const VERSION = 54;
+    const VERSION = 63;
 
     public static function productForm(\App\Product $product): array
     {
@@ -63,7 +64,7 @@ class OfflineWorkspace
             $out['discount'] = ['path' => 'discount', 'controller' => \App\Http\Controllers\DiscountController::class, 'collection' => 'discount-records', 'meta' => 'offline_meta', 'params' => [], 'discountData' => true];
             $out['discount/products'] = ['path' => 'discount/products', 'controller' => null, 'collection' => 'discount-products', 'meta' => 'offline_meta', 'params' => [], 'dataOnly' => true, 'discountData' => true];
         }
-        return $out + OfflinePurchases::modules($user) + OfflineStockTransfers::modules($user) + OfflineStockAdjustments::modules($user) + OfflineExpenses::modules($user);
+        return $out + OfflinePurchases::modules($user) + OfflineStockTransfers::modules($user) + OfflineStockAdjustments::modules($user) + OfflineExpenses::modules($user) + OfflineAccounts::modules($user);
     }
 
     public function revision($user): string
@@ -125,6 +126,33 @@ class OfflineWorkspace
                     if ($expenses['permissions']['create']) $pages['expenses/create'] = $this->sanitize($this->read($request, ['path'=>'expenses/create','controller'=>\App\Http\Controllers\ExpenseController::class,'params'=>[]], 'create'));
                 } catch (\Throwable $e) { report($e); $errors['expenses'] = 'Expense forms could not be prepared.'; }
             }
+            $accounts = [];
+            if (OfflineAccounts::permissions($user)['view']) {
+                try { $accounts = OfflineAccounts::templates($request); $accounts['types']=OfflineAccountTypes::state($user)->values()->all(); $accounts['typeCreate']=$this->sanitize($this->read($request,['path'=>'account-types/create','controller'=>\App\Http\Controllers\AccountTypeController::class,'params'=>[]],'create')); $accounts['typeEdit']=$this->sanitize($this->read($request,['path'=>'account-types/987654321/edit','controller'=>\App\Http\Controllers\AccountTypeController::class,'params'=>[]],'edit',[987654321])); $pages['account/account'] = $this->sanitize($this->read($request, ['path'=>'account/account','controller'=>\App\Http\Controllers\AccountController::class,'params'=>[]], 'index')); $pages['account/balance-sheet']=$this->sanitize($this->read($request,['path'=>'account/balance-sheet','controller'=>\App\Http\Controllers\AccountReportsController::class,'params'=>[]],'balanceSheet')); $pages['account/trial-balance']=$this->sanitize($this->read($request,['path'=>'account/trial-balance','controller'=>\App\Http\Controllers\AccountReportsController::class,'params'=>[]],'trialBalance')); $pages['account/payment-account-report']=$this->sanitize($this->read($request,['path'=>'account/payment-account-report','controller'=>\App\Http\Controllers\AccountReportsController::class,'params'=>[]],'paymentAccountReport')); $pages['account/cash-flow']=$this->sanitize($this->read($request,['path'=>'account/cash-flow','controller'=>\App\Http\Controllers\AccountController::class,'params'=>[]],'cashFlow')); }
+                catch (\Throwable $e) { report($e); $errors['account/account'] = 'Account forms could not be prepared.'; }
+            }
+            if ($user->can('accounting.access_accounting_module')) {
+                try {
+                    $pages['accounting/dashboard'] = $this->sanitize($this->read($request, ['path'=>'accounting/dashboard','controller'=>\Modules\Accounting\Http\Controllers\AccountingController::class,'params'=>[]], 'dashboard'));
+                } catch (\Throwable $e) { report($e); $errors['accounting/dashboard'] = 'Accounting dashboard could not be prepared.'; }
+            }
+            if ($user->can('profit_loss_report.view')) {
+                try {
+                    $pages['reports/profit-loss'] = $this->sanitize($this->read($request, ['path'=>'reports/profit-loss','controller'=>\App\Http\Controllers\ReportController::class,'params'=>[]], 'getProfitLoss'));
+                } catch (\Throwable $e) { report($e); $errors['reports/profit-loss'] = 'Profit and loss report could not be prepared.'; }
+            }
+            $reportPages = [
+                'reports/purchase-sell' => ['purchase_n_sell_report.view', 'getPurchaseSell'],
+                'reports/tax-report' => ['tax_report.view', 'getTaxReport'],
+                'reports/customer-supplier' => ['contacts_report.view', 'getCustomerSuppliers'],
+                'reports/customer-group' => ['contacts_report.view', 'getCustomerGroup'],
+            ];
+            foreach ($reportPages as $reportPath => [$permission, $method]) {
+                if ($user->can($permission)) {
+                    try { $pages[$reportPath] = $this->sanitize($this->read($request, ['path'=>$reportPath,'controller'=>\App\Http\Controllers\ReportController::class,'params'=>[]], $method)); }
+                    catch (\Throwable $e) { report($e); $errors[$reportPath] = 'Report could not be prepared.'; }
+                }
+            }
             $stockAdjustments = [];
             if (OfflineStockAdjustments::permissions($user)['view']) {
                 try {
@@ -177,7 +205,7 @@ class OfflineWorkspace
             $pos = []; if (OfflinePos::permissions($user)['view']) {
                 try { $pos = OfflinePosData::templates($request); } catch (\Throwable $e) { report($e); $errors['pos'] = 'POS reference data could not be prepared.'; }
             }
-            return ['revision' => $revision, 'pages' => $pages, 'errors' => $errors, 'permissions' => $permissions, 'pos' => $pos, 'salesOrders' => $salesOrders, 'drafts' => $drafts, 'quotations' => $quotations, 'discounts' => $discounts, 'purchases' => $purchases, 'stockTransfers' => $stockTransfers, 'stockAdjustments' => $stockAdjustments, 'expenses' => $expenses, 'purchaseQuickRows' => $purchaseQuickRows, 'purchasePaymentMethods' => isset($purchases['purchases']) ? OfflinePurchases::paymentMethods($user) : [], 'purchaseCurrency' => $purchases ? ['decimal' => app(\App\Utils\TransactionUtil::class)->purchaseCurrencyDetails($user->business_id)->decimal_separator, 'thousand' => app(\App\Utils\TransactionUtil::class)->purchaseCurrencyDetails($user->business_id)->thousand_separator] : [], 'settings' => ['allowedLocations' => $user->permitted_locations(), 'decimal' => session('currency.decimal_separator', '.'), 'thousand' => session('currency.thousand_separator', ','), 'quantityPrecision' => session('business.quantity_precision', 2), 'dateFormat' => session('business.date_format', 'd/m/Y')],
+            return ['revision' => $revision, 'pages' => $pages, 'errors' => $errors, 'permissions' => $permissions, 'pos' => $pos, 'salesOrders' => $salesOrders, 'drafts' => $drafts, 'quotations' => $quotations, 'discounts' => $discounts, 'purchases' => $purchases, 'stockTransfers' => $stockTransfers, 'stockAdjustments' => $stockAdjustments, 'expenses' => $expenses, 'accounts' => $accounts, 'purchaseQuickRows' => $purchaseQuickRows, 'purchasePaymentMethods' => isset($purchases['purchases']) ? OfflinePurchases::paymentMethods($user) : [], 'purchaseCurrency' => $purchases ? ['decimal' => app(\App\Utils\TransactionUtil::class)->purchaseCurrencyDetails($user->business_id)->decimal_separator, 'thousand' => app(\App\Utils\TransactionUtil::class)->purchaseCurrencyDetails($user->business_id)->thousand_separator] : [], 'settings' => ['allowedLocations' => $user->permitted_locations(), 'decimal' => session('currency.decimal_separator', '.'), 'thousand' => session('currency.thousand_separator', ','), 'quantityPrecision' => session('business.quantity_precision', 2), 'dateFormat' => session('business.date_format', 'd/m/Y')],
                 'modules' => array_values(array_map(fn ($m) => array_diff_key($m, ['controller' => true]), $this->modules($user)))];
         });
         if ($bundle['errors']) Cache::forget('offline-workspace:'.$revision);
@@ -197,7 +225,9 @@ class OfflineWorkspace
         foreach ($this->modules($user) as $path => $module) {
             if (!array_key_exists($path, $cursors)) continue;
             $start = (int) $cursors[$path];
-            if (!empty($module['expenseData'])) {
+            if (!empty($module['accountData'])) {
+                $data = OfflineAccounts::batch($request, $start);
+            } elseif (!empty($module['expenseData'])) {
                 $data = OfflineExpenses::batch($request, $start);
             } elseif (!empty($module['adjustmentData'])) {
                 $data = OfflineStockAdjustments::batch($request, $path, $start);

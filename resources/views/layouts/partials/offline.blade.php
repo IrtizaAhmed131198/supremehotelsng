@@ -55,3 +55,10 @@
 
 <script src="{{ asset('js/offline-expenses-data.js') }}"></script>
 <script src="{{ asset('js/offline-expenses.js') }}"></script>
+<script src="{{ asset('js/offline-accounts-data.js') }}"></script>
+<script src="{{ asset('js/offline-accounts.js') }}"></script>
+<script src="{{ asset('js/offline-accounts-list.js') }}"></script>
+<script src="{{ asset('js/offline-account-types.js') }}"></script>
+<script src="{{ asset('js/offline-balance-sheet.js') }}"></script>
+<script src="{{ asset('js/offline-account-reports.js') }}"></script>
+<script src="{{ asset('js/offline-profit-loss.js') }}"></script>

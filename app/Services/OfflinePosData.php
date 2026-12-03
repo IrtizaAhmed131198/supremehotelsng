@@ -170,6 +170,8 @@ class OfflinePosData
             }
             $display = clone $variation; $display->name = $product->name; $display->variation = $variation->name; $display->type = $product->type; $display->product_image = $product->image;
             $display->enable_stock = $product->enable_stock; $display->qty_available = $record['qty_available']; $display->unit = $product->unit?->short_name; $display->setRelation('media', $product->media);
+            // POS remains fully usable offline without downloading product thumbnails.
+            $display->image = null; $display->product_image = null; $display->setRelation('media', collect());
             $record['suggestion'] = view('sale_pos.partials.product_list', ['products' => collect([$display]), 'show_prices' => false])->render();
             $featured = BusinessLocation::findOrFail($location)->featured_products ?? [];
             if (in_array($variation->id, $featured)) $record['featured'] = view('sale_pos.partials.featured_products', ['featured_products' => collect([$variation])])->render();

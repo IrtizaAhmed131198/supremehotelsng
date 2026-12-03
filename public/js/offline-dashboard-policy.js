@@ -1,6 +1,9 @@
 (function (root) {
     'use strict';
     root.offlineDashboardPolicy = {
+        accountingRoute(value,base){const url=new URL(value,base),app=new URL(base);if(url.origin!==app.origin)return null;const path=url.pathname.slice(app.pathname.length).replace(/\/$/,'');return path==='accounting/dashboard'?{kind:'dashboard'}:null;},
+        reportRoute(value,base){const url=new URL(value,base),app=new URL(base);if(url.origin!==app.origin)return null;const path=url.pathname.slice(app.pathname.length).replace(/\/$/,'');const allowed=['profit-loss','purchase-sell','tax-report','customer-supplier','customer-group'];return path.startsWith('reports/')&&allowed.includes(path.slice(8))?{kind:path.slice(8)}:null;},
+        accountRoute(value,base){const url=new URL(value,base),app=new URL(base);if(url.origin!==app.origin)return null;const path=url.pathname.slice(app.pathname.length).replace(/\/$/,'');if(path==='account/account')return{kind:'list'};if(['balance-sheet','trial-balance','cash-flow','payment-account-report'].includes(path.slice(8)))return{kind:path.slice(8)};if(path==='account/create')return{kind:'create'};const m=path.match(/^account\/(\d+)(\/edit)?$/);return m?{kind:m[2]?'edit':'book',id:m[1]}:null;},
         expensePaymentRoute(value,base){
             const url=new URL(value,base),app=new URL(base);if(url.origin!==app.origin||!url.pathname.startsWith(app.pathname))return null;
             const match=url.pathname.slice(app.pathname.length).replace(/\/$/,'').match(/^payments\/(add_payment\/)?(\d+|local-[a-f0-9-]+)$/);return match?{kind:match[1]?'addPayment':'payments',id:match[2]}:null;
@@ -71,7 +74,7 @@
         moduleRoute(value, base) {
             if(this.expensePaymentRoute(value,base))return true;
             if (this.draftRoute(value, base) || this.quotationRoute(value, base) || this.quotationListRoute(value, base) || this.draftListRoute(value, base)) return true;
-            return ['expenseRoute', 'adjustmentRoute', 'transferRoute', 'purchaseRoute', 'discountRoute', 'salesOrderRoute', 'posRoute', 'inventoryRoute', 'productRoute', 'userRoute', 'directoryRoute', 'variationRoute', 'priceGroupRoute', 'unitRoute', 'categoryRoute', 'brandRoute', 'warrantyRoute'].some(name => Boolean(this[name](value, base)));
+            return ['accountRoute', 'expenseRoute', 'adjustmentRoute', 'transferRoute', 'purchaseRoute', 'discountRoute', 'salesOrderRoute', 'posRoute', 'inventoryRoute', 'productRoute', 'userRoute', 'directoryRoute', 'variationRoute', 'priceGroupRoute', 'unitRoute', 'categoryRoute', 'brandRoute', 'warrantyRoute'].some(name => Boolean(this[name](value, base)));
         },
         directoryRoute(value, base) {
             const url = new URL(value, base), app = new URL(base);

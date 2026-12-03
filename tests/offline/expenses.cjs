@@ -1,6 +1,6 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),{webcrypto}=require('node:crypto');
 function setup(){
-    const stored=new Map(),queue=[],owner={scope:'one',userId:'11',businessId:'1'},config={permissions:{view:true,create:true,update:true,delete:true},allowedLocations:[1],methods:{1:['cash']},categories:[{id:2,parent_id:0,name:'Office'},{id:3,parent_id:2,name:'<Paper>'}],detail:'<span data-offline-expense="additional_notes"></span><tbody data-offline-expense-payments></tbody>'};
+    const stored=new Map(),queue=[],owner={scope:'one',userId:'11',businessId:'1'},config={permissions:{view:true,create:true,update:true,delete:true,payment:true},allowedLocations:[1],methods:{1:['cash']},categories:[{id:2,parent_id:0,name:'Office'},{id:3,parent_id:2,name:'<Paper>'}],paymentLabels:{cash:'Cash'},paymentView:'<span data-offline-expense="payment_due"></span><tbody data-offline-expense-payments></tbody>',payment:'<form id="transaction_payment_add_form"><input name="transaction_id" value="987654321"><input name="amount" value="0"><input name="paid_on" value=""><select name="method"><option value="cash">Cash</option></select></form>',detail:'<span data-offline-expense="additional_notes"></span><tbody data-offline-expense-payments></tbody>'};
     stored.set('workspace:templates',{data:{expenses:config}});
     const c={URL,URLSearchParams,FormData:class{constructor(form){this.form=form;}*[Symbol.iterator](){yield* this.form.entries;}delete(){}},structuredClone,AbortController,setTimeout,clearTimeout,crypto:webcrypto,
         location:new URL('http://localhost/sub/expenses/create'),navigator:{onLine:false,locks:{request:async(name,work)=>work()}},OfflineConfig:{baseUrl:'http://localhost/sub/'},offlineApp:{connected:false,networkState:'offline'},
@@ -8,7 +8,7 @@ function setup(){
         offlineStore:{identity:async()=>owner,get:async(col,key)=>structuredClone(stored.get(col+':'+key)),list:async col=>[...stored.entries()].filter(([key])=>key.startsWith(col+':')).map(([,row])=>structuredClone(row)),pending:async()=>structuredClone(queue),
             put:async(col,key,data)=>stored.set(col+':'+key,{data:structuredClone(data)}),remove:async(col,key)=>stored.delete(col+':'+key),update:async(item,remove)=>{const i=queue.findIndex(row=>row.id===item.id);if(remove)queue.splice(i,1);else queue[i]=structuredClone(item);}},
         syncManager:{register(){},enqueue:async(type,payload)=>{const id=webcrypto.randomUUID();queue.push({id,type,payload:structuredClone(payload),attempts:0,status:'pending'});return id;}}};
-    c.addEventListener=()=>{};c.window=c;vm.createContext(c);for(const file of ['offline-dashboard-policy.js','offline-pos-data.js','offline-pos.js','offline-expenses-data.js','offline-expenses.js'])vm.runInContext(fs.readFileSync('public/js/'+file,'utf8'),c);
+    c.addEventListener=()=>{};c.window=c;vm.createContext(c);for(const file of ['offline-dashboard-policy.js','offline-workspace-render.js','offline-pos-data.js','offline-pos.js','offline-expenses-data.js','offline-expenses.js'])vm.runInContext(fs.readFileSync('public/js/'+file,'utf8'),c);
     const form={id:'add_expense_form',dataset:{},entries:Object.entries({location_id:'1',transaction_date:'2026-12-03 10:00',final_total:'100',expense_category_id:'2',expense_sub_category_id:'3',additional_notes:'<script>','payment[0][amount]':'25','payment[0][method]':'cash'}),querySelector:()=>({textContent:'Office'}),querySelectorAll:()=>[]};
     return{c,api:c.offlineExpenses,data:c.offlineExpensesData,stored,queue,owner,config,form};
 }
@@ -29,4 +29,25 @@ test('expense lookup, list date filtering and refund footer totals use native da
 });
 test('matching expense sync confirmation retains local View alias and rejects mismatched receipts',async()=>{
     const s=setup();await s.api.save(s.form);const item=s.queue[0],entity=item.payload.entityId;let operationId='wrong';s.c.fetch=async()=>({ok:true,status:200,headers:{get:()=> 'application/json'},json:async()=>({accepted:true,operationId,record:{id:9,location_id:1,version:'b'.repeat(64)}})});assert.equal((await s.api.send(item,s.owner)).accepted,false);assert.equal(s.stored.has('expense-records:9'),false);operationId=item.id;assert.equal((await s.api.send(item,s.owner)).accepted,true);s.queue.length=0;assert.equal((await s.data.state()).get(entity).id,9);
+});
+function paymentForm(id,amount='10'){return{id:'transaction_payment_add_form',dataset:{},entries:Object.entries({transaction_id:String(id),amount,method:'cash',paid_on:'03/12/2026 11:00',note:'<Payment note>'}),querySelectorAll:()=>[]};}
+function existing(s){s.stored.set('expense-records:8',{data:{record:{id:8,location_id:1,final_total:100,amount_paid:25,version:'a'.repeat(64),transaction_date:'2026-12-03',form:{transaction_date:'03/12/2026 10:00'},payments:[{amount:25,method:'cash',payment_ref_no:'PAY-1'}]}}});}
+test('Add/View Payment are available in the dropdown with scoped native form and escaped payment details',async()=>{
+    const s=setup();existing(s);const table=await s.api.read(['table'],{url:'/expenses'});assert.match(table.data[0].action,/add_payment_modal/);assert.match(table.data[0].action,/view_payment_modal/);assert.equal(s.api.canRead({url:'/payments/add_payment/8'}),true);
+    const result=await s.api.read(['addPayment','8'],{url:'/payments/add_payment/8'});assert.match(result.view,/name="amount" value="75"/);assert.match(result.view,/name="transaction_id" value="8"/);await s.api.savePayment(paymentForm(8));const view=await s.api.read(['payments','8'],{url:'/payments/8'});assert.match(view,/PAY-1/);assert.match(view,/&lt;Payment note&gt;/);assert.match(view,/Pending sync/);
+});
+test('payments on existing expenses merge while unsent, reserve remaining due and cannot duplicate one submit',async()=>{
+    const s=setup();existing(s);const form=paymentForm(8);await s.api.savePayment(form);await s.api.savePayment(form);assert.equal(s.queue.length,1);assert.equal(s.queue[0].payload.form.payment.length,1);await s.api.savePayment(paymentForm(8,'15'));assert.equal(s.queue[0].payload.form.payment.length,2);assert.equal((await s.data.state()).get(8).amount_paid,50);assert.equal(s.queue[0].payload.version,'a'.repeat(64));await assert.rejects(s.api.savePayment(paymentForm(8,'51')),/remaining/);
+    s.queue[0].attempts=1;await assert.rejects(s.api.savePayment(paymentForm(8)),/Confirm/);
+});
+test('payments for unsent local expenses preserve create identity and original payments without another operation',async()=>{
+    const s=setup();await s.api.save(s.form);const entity=s.queue[0].payload.entityId;await s.api.savePayment(paymentForm(entity));assert.equal(s.queue.length,1);assert.equal(s.queue[0].type,'expense.create');assert.equal(s.queue[0].payload.form.payment.length,2);assert.equal((await s.data.state()).get(entity).amount_paid,35);
+});
+test('payment validation retains forms for unauthorized methods, secrets, locations and pending expense edits',async()=>{
+    const s=setup();existing(s);for(const [key,value,pattern]of [['amount','0',/positive/],['method','advance',/available/],['card_number','4111',/credentials/],['paid_on','',/date/]]){const form=paymentForm(8);form.entries=form.entries.filter(([name])=>name!==key).concat([[key,value]]);await assert.rejects(s.api.savePayment(form),pattern);}assert.equal(s.queue.length,0);s.config.permissions.payment=false;await assert.rejects(s.api.savePayment(paymentForm(8)),/permission/);s.config.permissions.payment=true;s.config.allowedLocations=[2];await assert.rejects(s.api.savePayment(paymentForm(8)),/unavailable/);s.config.allowedLocations=[1];s.queue.push({id:'edit',type:'expense.update',payload:{targetId:8,form:{},display:{}},attempts:0});await assert.rejects(s.api.savePayment(paymentForm(8)),/Synchronize/);
+});
+test('payment confirmation sends the target/version and never counts an acknowledged payment twice',async()=>{
+    const s=setup();existing(s);await s.api.savePayment(paymentForm(8));const item=s.queue[0];let request;
+    s.c.fetch=async(url,options)=>{request=JSON.parse(options.body);return{ok:true,status:200,headers:{get:()=> 'application/json'},json:async()=>({accepted:true,operationId:item.id,record:{id:8,location_id:1,final_total:100,amount_paid:35,version:'b'.repeat(64),payments:[]}})}};
+    assert.equal((await s.api.send(item,s.owner)).accepted,true);assert.equal(request.targetId,8);assert.equal(request.version,'a'.repeat(64));assert.equal((await s.data.state()).get(8).amount_paid,35);assert.equal(s.queue.length,1);
 });

@@ -503,6 +503,7 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
 
     Route::prefix('account')->group(function () {
         Route::resource('/account', AccountController::class);
+        Route::post('/offline/accounts/sync', [\App\Http\Controllers\OfflineAccountsController::class, 'sync'])->middleware('throttle:120,1');
         Route::get('/fund-transfer/{id}', [AccountController::class, 'getFundTransfer']);
         Route::post('/fund-transfer', [AccountController::class, 'postFundTransfer']);
         Route::get('/deposit/{id}', [AccountController::class, 'getDeposit']);
@@ -522,6 +523,7 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     });
 
     Route::resource('account-types', AccountTypeController::class);
+    Route::post('/offline/account-types/sync', [\App\Http\Controllers\OfflineAccountTypesController::class, 'sync'])->middleware('throttle:120,1');
 
     // Restaurant module
     Route::prefix('modules')->group(function () {

@@ -42,6 +42,7 @@
         form.dataset.offlineOperation=await syncManager.enqueue(creating?'expense.create':'expense.update',payload,String(values.location_id));return form.dataset.offlineOperation;
     }
     async function savePayment(form){
+        if(form.dataset.offlinePaymentSaved)return form.dataset.offlinePaymentSaved;
         const config=(await bundle())?.expenses;if(!config?.permissions.payment)throw new Error('You do not have permission to add expense payments.');
         const fields=new FormData(form);for(const input of form.querySelectorAll('input[type="file"]')){if(input.files?.length)throw new Error('Upload payment documents while connected. Your payment remains in this form.');fields.delete(input.name);}
         const values=offlinePos.parse(new URLSearchParams(fields).toString()),current=await data.state(),record=current.get(values.transaction_id);if(!record||!allowed(config,record.location_id))throw new Error('This expense is unavailable.');
@@ -56,8 +57,8 @@
         if(previous?.type==='expense.create'){
             if(!config.permissions.create)throw new Error('Your create permission does not allow changing this unsent expense.');const payments=Object.values(previous.payload.form.payment||{}).filter(p=>number(p.amount)>0);if(payments.length>=30)throw new Error('Synchronize the saved payments first.');payments.push(payment);previous.payload.form.payment=payments;previous.payload.display.payments=[...(previous.payload.display.payments||[]),display];previous.payload.display.amount_paid=Number(record.amount_paid||0)+amount;
         }else if(previous){if(previous.payload.form.payment.length>=30)throw new Error('Synchronize the saved payments first.');previous.payload.form.payment.push(payment);previous.payload.payments.push(display);
-        }else return syncManager.enqueue('expense.payment',{targetId:record.id,version:record.version,form:{payment:[payment]},payments:[display]},String(record.location_id));
-        previous.status='pending';delete previous.error;delete previous.errorCode;delete previous.errors;await offlineStore.update(previous);return previous.id;
+        }else {form.dataset.offlinePaymentSaved=await syncManager.enqueue('expense.payment',{targetId:record.id,version:record.version,form:{payment:[payment]},payments:[display]},String(record.location_id));return form.dataset.offlinePaymentSaved;}
+        previous.status='pending';delete previous.error;delete previous.errorCode;delete previous.errors;await offlineStore.update(previous);form.dataset.offlinePaymentSaved=previous.id;return previous.id;
     }
     async function remove(id){
         const config=(await bundle())?.expenses,current=await data.state(),record=current.get(id);if(!config?.permissions.delete)throw new Error('You do not have permission to delete expenses.');if(!record||!allowed(config,record.location_id))throw new Error('This expense is unavailable.');

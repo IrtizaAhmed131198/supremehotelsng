@@ -89,4 +89,9 @@ class OfflineExpensesTest extends TestCase
         DB::table('cash_registers')->insert(['id'=>1,'business_id'=>1,'status'=>'closed']);DB::table('cash_register_transactions')->insert(['transaction_id'=>$record['id'],'cash_register_id'=>1]);$record=OfflineExpenses::record(Transaction::find($record['id']));$this->sync($this->payment($record,[$payment]))->assertStatus(409);
         foreach(['all_expense.access','view_own_expense','purchase.payments','sell.payments','hms.add_booking_payment']as $permission)$this->actor->shouldReceive('can')->with($permission)->andReturn(false);$this->sync($this->payment($record,[$payment]))->assertForbidden();
     }
+    public function test_native_payment_failure_rolls_back_the_whole_split_batch()
+    {
+        $this->withSession(['business.id'=>1]);$record=$this->sync($this->input())->assertOk()->json('record');$input=$this->payment($record,[['amount'=>'10','method'=>'cash','paid_on'=>'03/12/2026 11:00'],['amount'=>'10','method'=>'cash','paid_on'=>'invalid date']]);
+        $this->sync($input)->assertStatus(422);$this->assertSame(1,DB::table('transaction_payments')->count());$this->assertEquals(20,DB::table('transaction_payments')->sum('amount'));$this->assertSame(1,OfflineOperation::count());
+    }
 }

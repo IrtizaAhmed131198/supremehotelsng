@@ -8,18 +8,19 @@ importScripts(new URL('js/offline-workspace-render.js', APP_BASE).href);
 importScripts(new URL('js/offline-inventory-data.js', APP_BASE).href);
 importScripts(new URL('js/offline-pos-data.js', APP_BASE).href);
 importScripts(new URL('js/offline-expenses-data.js', APP_BASE).href);
+importScripts(new URL('js/offline-accounts-data.js', APP_BASE).href);
 importScripts(new URL('js/offline-stock-adjustments-data.js', APP_BASE).href);
 importScripts(new URL('js/offline-stock-transfers-data.js', APP_BASE).href);
 importScripts(new URL('js/offline-sales-orders-data.js', APP_BASE).href);
 importScripts(new URL('js/offline-quotations-data.js', APP_BASE).href);
-const CACHE = 'innfusion-shell-v54:' + APP_BASE.pathname;
+const CACHE = 'innfusion-shell-v63:' + APP_BASE.pathname;
 const SHELL = ['js/offline-expenses-data.js', 'js/offline-expenses.js', 'js/offline-stock-adjustments-data.js', 'js/offline-stock-adjustments.js', 'js/offline-stock-transfers-data.js', 'js/offline-stock-transfers.js', 'js/offline-purchases.js', 'js/offline-discounts.js', 'offline.html', 'css/offline.css', 'js/offline-store.js', 'js/offline-drafts.js', 'js/offline-quotations-data.js', 'js/offline-sales-orders-data.js', 'js/offline-sales-orders.js',
     'js/sync-manager.js', 'js/offline-handler.js', 'js/offline-catalogue.js',
     'js/offline-dashboard.js', 'js/offline-dashboard-policy.js', 'js/offline-dashboard-data.js',
-    'js/offline-dashboard-filters.js', 'js/offline-products-data.js', 'js/offline-products.js', 'js/offline-users.js', 'js/offline-variations.js', 'js/offline-price-groups.js', 'js/offline-units.js', 'js/offline-categories.js', 'js/offline-brands.js', 'js/offline-warranties.js', 'js/offline-directory.js', 'js/offline-workspace-render.js', 'js/offline-workspace.js', 'js/offline-inventory-data.js', 'js/offline-inventory.js', 'js/offline-pos-data.js', 'js/offline-pos.js', 'js/offline-pos-actions.js'].map(path => new URL(path, APP_BASE).href);
+    'js/offline-dashboard-filters.js', 'js/offline-products-data.js', 'js/offline-products.js', 'js/offline-users.js', 'js/offline-variations.js', 'js/offline-price-groups.js', 'js/offline-units.js', 'js/offline-categories.js', 'js/offline-brands.js', 'js/offline-warranties.js', 'js/offline-directory.js', 'js/offline-workspace-render.js', 'js/offline-workspace.js', 'js/offline-inventory-data.js', 'js/offline-inventory.js', 'js/offline-pos-data.js', 'js/offline-pos.js', 'js/offline-pos-actions.js', 'js/offline-account-reports.js', 'js/offline-profit-loss.js'].map(path => new URL(path, APP_BASE).href);
 
 function dashboardCache(active) {
-    return 'innfusion-dashboard-assets-v15:' + APP_BASE.pathname + ':' + encodeURIComponent(active.scope);
+    return 'innfusion-dashboard-assets-v16:' + APP_BASE.pathname + ':' + encodeURIComponent(active.scope);
 }
 
 function productPageKey(value) {
@@ -130,7 +131,8 @@ self.addEventListener('fetch', event => {
             try {
                 if (offlineDashboardPolicy.purchaseRoute(url.href, APP_BASE.href) && url.searchParams.has('offline_purchase')) throw new Error('Preserve the saved local purchase.');
                 const expensePayment=offlineDashboardPolicy.expensePaymentRoute(url.href,APP_BASE.href);
-                if(expensePayment&&(await offlineExpensesData.state()).get(expensePayment.id))throw new Error('Use the scoped expense payment page.');
+                let preparedExpensePayment=false;if(expensePayment){try{preparedExpensePayment=Boolean((await offlineExpensesData.state()).get(expensePayment.id));}catch(error){/* Online verification remains reachable when local identity expired. */}}
+                if(preparedExpensePayment)throw new Error('Use the scoped expense payment page.');
                 const expenseRoute = offlineDashboardPolicy.expenseRoute(url.href, APP_BASE.href);
                 if (expenseRoute?.id && (expenseRoute.id.startsWith('local-') || (await offlineStore.get('workspace', 'templates'))?.data.expenses)) throw new Error('Use the scoped expense page and preserve pending edits.');
                 const adjustmentRoute = offlineDashboardPolicy.adjustmentRoute(url.href, APP_BASE.href);
@@ -174,6 +176,22 @@ self.addEventListener('fetch', event => {
                 }
                 const bundle = (await offlineStore.get('workspace', 'templates'))?.data;
                 if (bundle) {
+                    const accountingRoute = offlineDashboardPolicy.accountingRoute(url.href, APP_BASE.href);
+                    if (accountingRoute) return new Response(bundle.pages['accounting/dashboard'] || '<h1>Accounting dashboard is not prepared offline.</h1>', { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+                    const reportRoute = offlineDashboardPolicy.reportRoute(url.href, APP_BASE.href);
+                    if (reportRoute) return new Response(bundle.pages['reports/' + reportRoute.kind] || '<h1>This report is not prepared offline.</h1>', { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+                    const accountRoute = offlineDashboardPolicy.accountRoute(url.href, APP_BASE.href);
+                    if (accountRoute) {
+                        if (!bundle.accounts?.permissions?.view) return new Response('Account access is not prepared offline.', { status: 403 });
+                        if (accountRoute.kind === 'edit') {
+                            const record = (await offlineAccountsData.state()).get(accountRoute.id);
+                            if (!record) return new Response('This account is not downloaded.', { status: 404 });
+                            return new Response(offlineAccountsData.edit(record, bundle.accounts), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+                        }
+                        if (accountRoute.kind === 'book') { const record=(await offlineAccountsData.state()).get(accountRoute.id); if(!record)return new Response('This account is not downloaded.',{status:404}); return new Response(offlineAccountsData.book(record),{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}}); }
+                        const report = ['balance-sheet','trial-balance','cash-flow','payment-account-report'].includes(accountRoute.kind);
+                        return new Response(bundle.pages[report ? 'account/' + accountRoute.kind : 'account/account'] || bundle.pages['account/create'], { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+                    }
                     const payment=offlineDashboardPolicy.expensePaymentRoute(url.href,APP_BASE.href);
                     if(payment){const record=(await offlineExpensesData.state()).get(payment.id),config=bundle.expenses;
                         if(!record)return new Response('This expense is unavailable or deleted on this device.',{status:404});
