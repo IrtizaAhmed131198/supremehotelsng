@@ -13,7 +13,7 @@ importScripts(new URL('js/offline-stock-adjustments-data.js', APP_BASE).href);
 importScripts(new URL('js/offline-stock-transfers-data.js', APP_BASE).href);
 importScripts(new URL('js/offline-sales-orders-data.js', APP_BASE).href);
 importScripts(new URL('js/offline-quotations-data.js', APP_BASE).href);
-const CACHE = 'innfusion-shell-v63:' + APP_BASE.pathname;
+const CACHE = 'innfusion-shell-v78:' + APP_BASE.pathname;
 const SHELL = ['js/offline-expenses-data.js', 'js/offline-expenses.js', 'js/offline-stock-adjustments-data.js', 'js/offline-stock-adjustments.js', 'js/offline-stock-transfers-data.js', 'js/offline-stock-transfers.js', 'js/offline-purchases.js', 'js/offline-discounts.js', 'offline.html', 'css/offline.css', 'js/offline-store.js', 'js/offline-drafts.js', 'js/offline-quotations-data.js', 'js/offline-sales-orders-data.js', 'js/offline-sales-orders.js',
     'js/sync-manager.js', 'js/offline-handler.js', 'js/offline-catalogue.js',
     'js/offline-dashboard.js', 'js/offline-dashboard-policy.js', 'js/offline-dashboard-data.js',
@@ -176,6 +176,33 @@ self.addEventListener('fetch', event => {
                 }
                 const bundle = (await offlineStore.get('workspace', 'templates'))?.data;
                 if (bundle) {
+                    const locationRoute = offlineDashboardPolicy.businessLocationRoute(url.href, APP_BASE.href);
+                    if (locationRoute) {
+                        const key = locationRoute.kind === 'list' ? 'business-location' : 'business-location/create';
+                        return new Response(bundle.pages[key] || '<h1>Business locations are not prepared offline.</h1>', { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+                    }
+                    const invoiceSchemeRoute = offlineDashboardPolicy.invoiceSchemeRoute(url.href, APP_BASE.href);
+                    if (invoiceSchemeRoute) {
+                        const key = invoiceSchemeRoute.kind === 'list' ? 'invoice-schemes' : 'invoice-schemes/create';
+                        return new Response(bundle.pages[key] || '<h1>Invoice schemes are not prepared offline.</h1>', { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+                    }
+                    const resourceRoute = offlineDashboardPolicy.resourceRoute(url.href, APP_BASE.href);
+                    if (resourceRoute) {
+                        const key = resourceRoute.resource + (resourceRoute.kind === 'create' ? '/create' : '');
+                        return new Response(bundle.pages[key] || '<h1>This page is not prepared offline.</h1>', { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+                    }
+                    const businessSettingsRoute = offlineDashboardPolicy.businessSettingsRoute(url.href, APP_BASE.href);
+                    if (businessSettingsRoute) return new Response(bundle.pages['business/settings'] || '<h1>Business settings are not prepared offline.</h1>', { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+                    const leaveTypeRoute = offlineDashboardPolicy.leaveTypeRoute(url.href, APP_BASE.href);
+                    if (leaveTypeRoute) { const key = leaveTypeRoute.kind === 'list' ? 'hrm/leave-type' : 'hrm/leave-type/create'; return new Response(bundle.pages[key] || '<h1>Leave types are not prepared offline.</h1>', { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } }); }
+                    const leaveRoute = offlineDashboardPolicy.leaveRoute(url.href, APP_BASE.href);
+                    if (leaveRoute) { const key = leaveRoute.kind === 'list' ? 'hrm/leave' : 'hrm/leave/create'; return new Response(bundle.pages[key] || '<h1>Leaves are not prepared offline.</h1>', { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } }); }
+                    const hrmResource = offlineDashboardPolicy.hrmResourceRoute(url.href, APP_BASE.href);
+                    if (hrmResource) return new Response(bundle.pages[hrmResource.key] || '<h1>HRM page is not prepared offline.</h1>', { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+                    const essentialsRoute = offlineDashboardPolicy.essentialsRoute(url.href, APP_BASE.href);
+                    if (essentialsRoute) return new Response(bundle.pages[essentialsRoute.key] || '<h1>Essentials page is not prepared offline.</h1>', { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+                    const bookingRoute = offlineDashboardPolicy.bookingRoute(url.href, APP_BASE.href);
+                    if (bookingRoute) { const key = bookingRoute.kind === 'list' ? 'bookings' : 'bookings/create'; return new Response(bundle.pages[key] || '<h1>Room reservations are not prepared offline.</h1>', { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } }); }
                     const accountingRoute = offlineDashboardPolicy.accountingRoute(url.href, APP_BASE.href);
                     if (accountingRoute) return new Response(bundle.pages['accounting/dashboard'] || '<h1>Accounting dashboard is not prepared offline.</h1>', { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
                     const reportRoute = offlineDashboardPolicy.reportRoute(url.href, APP_BASE.href);
@@ -391,6 +418,11 @@ self.addEventListener('fetch', event => {
             if (offlineDashboardPolicy.productRoute(url.href, APP_BASE.href)) {
                 try {
                     const route = offlineDashboardPolicy.productRoute(url.href, APP_BASE.href);
+                    if (route.kind === 'stock-history') {
+                        const snapshot = await offlineStore.get('product-pages', productPageKey(request.url));
+                        if (snapshot) return new Response(snapshot.data.html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+                        return new Response('<h1>Stock history is unavailable offline</h1><p>Reconnect once to download this product history.</p>', { status: 404, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+                    }
                     if (route.id && await offlineStore.get('product-deletions', String(route.id))) throw new Error('Deleted product');
                     const snapshot = await offlineStore.get('product-pages', productPageKey(request.url));
                     if (snapshot) return new Response(snapshot.data.html, {

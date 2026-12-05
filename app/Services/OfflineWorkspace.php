@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\{Cache, Facade, URL};
 
 class OfflineWorkspace
 {
-    const VERSION = 63;
+    const VERSION = 78;
 
     public static function productForm(\App\Product $product): array
     {
@@ -146,12 +146,111 @@ class OfflineWorkspace
                 'reports/tax-report' => ['tax_report.view', 'getTaxReport'],
                 'reports/customer-supplier' => ['contacts_report.view', 'getCustomerSuppliers'],
                 'reports/customer-group' => ['contacts_report.view', 'getCustomerGroup'],
+                'reports/stock-expiry' => ['stock_report.view', 'getStockExpiryReport'],
+                'reports/stock-adjustment-report' => ['stock_report.view', 'getStockAdjustmentReport'],
+                'reports/trending-products' => ['trending_product_report.view', 'getTrendingProducts'],
+                'reports/product-purchase-report' => ['purchase_n_sell_report.view', 'getproductPurchaseReport'],
+                'reports/product-sell-report' => ['purchase_n_sell_report.view', 'getproductSellReport'],
+                'reports/purchase-payment-report' => ['purchase_n_sell_report.view', 'purchasePaymentReport'],
+                'reports/sell-payment-report' => ['purchase_n_sell_report.view', 'sellPaymentReport'],
+                'reports/expense-report' => ['expense_report.view', 'getExpenseReport'],
+                'reports/register-report' => ['register_report.view', 'getRegisterReport'],
+                'reports/sales-representative-report' => ['sales_representative.view', 'getSalesRepresentativeReport'],
+                'reports/staff-referral-bonus' => ['user.view', 'getStaffReferralBonusReport'],
+                'reports/activity-log' => ['user.view', 'activityLog'],
+                'reports/items-report' => ['product.view', 'itemsReport'],
             ];
             foreach ($reportPages as $reportPath => [$permission, $method]) {
                 if ($user->can($permission)) {
                     try { $pages[$reportPath] = $this->sanitize($this->read($request, ['path'=>$reportPath,'controller'=>\App\Http\Controllers\ReportController::class,'params'=>[]], $method)); }
                     catch (\Throwable $e) { report($e); $errors[$reportPath] = 'Report could not be prepared.'; }
                 }
+            }
+            if ($user->can('stock_report.view')) {
+                try { $pages['reports/stock-report'] = $this->sanitize($this->read($request, ['path'=>'reports/stock-report','controller'=>\App\Http\Controllers\ReportController::class,'params'=>[]], 'getStockReport')); }
+                catch (\Throwable $e) { report($e); $errors['reports/stock-report'] = 'Stock report could not be prepared.'; }
+            }
+            if ($user->can('business_location.view')) {
+                try {
+                    $pages['business-location'] = $this->sanitize($this->read($request, ['path'=>'business-location','controller'=>\App\Http\Controllers\BusinessLocationController::class,'params'=>[]], 'index'));
+                    if ($user->can('business_location.create')) $pages['business-location/create'] = $this->sanitize($this->read($request, ['path'=>'business-location/create','controller'=>\App\Http\Controllers\BusinessLocationController::class,'params'=>[]], 'create'));
+                } catch (\Throwable $e) { report($e); $errors['business-location'] = 'Business locations could not be prepared.'; }
+            }
+            if ($user->can('invoice_settings.access')) {
+                try {
+                    $pages['invoice-schemes'] = $this->sanitize($this->read($request, ['path'=>'invoice-schemes','controller'=>\App\Http\Controllers\InvoiceSchemeController::class,'params'=>[]], 'index'));
+                    $pages['invoice-schemes/create'] = $this->sanitize($this->read($request, ['path'=>'invoice-schemes/create','controller'=>\App\Http\Controllers\InvoiceSchemeController::class,'params'=>[]], 'create'));
+                } catch (\Throwable $e) { report($e); $errors['invoice-schemes'] = 'Invoice schemes could not be prepared.'; }
+            }
+            if ($user->can('business_settings.access')) {
+                try { $pages['business/settings'] = $this->sanitize($this->read($request, ['path'=>'business/settings','controller'=>\App\Http\Controllers\BusinessController::class,'params'=>[]], 'getBusinessSettings')); }
+                catch (\Throwable $e) { report($e); $errors['business/settings'] = 'Business settings could not be prepared.'; }
+            }
+            if ($user->can('essentials.crud_leave_type')) {
+                try {
+                    $controller = \Modules\Essentials\Http\Controllers\EssentialsLeaveTypeController::class;
+                    $pages['hrm/leave-type'] = $this->sanitize($this->read($request, ['path'=>'hrm/leave-type','controller'=>$controller,'params'=>[]], 'index'));
+                    $pages['hrm/leave-type/create'] = $this->sanitize($this->read($request, ['path'=>'hrm/leave-type/create','controller'=>$controller,'params'=>[]], 'create'));
+                } catch (\Throwable $e) { report($e); $errors['hrm/leave-type'] = 'Leave types could not be prepared.'; }
+            }
+            if ($user->can('essentials.crud_all_leave') || $user->can('essentials.crud_own_leave')) {
+                try {
+                    $controller = \Modules\Essentials\Http\Controllers\EssentialsLeaveController::class;
+                    $pages['hrm/leave'] = $this->sanitize($this->read($request, ['path'=>'hrm/leave','controller'=>$controller,'params'=>[]], 'index'));
+                    $pages['hrm/leave/create'] = $this->sanitize($this->read($request, ['path'=>'hrm/leave/create','controller'=>$controller,'params'=>[]], 'create'));
+                } catch (\Throwable $e) { report($e); $errors['hrm/leave'] = 'Leaves could not be prepared.'; }
+            }
+            if ($user->can('essentials.crud_all_leave') || $user->can('essentials.crud_own_leave')) {
+                $hrmPages = [
+                    'hrm/dashboard' => [\Modules\Essentials\Http\Controllers\DashboardController::class, 'hrmDashboard'],
+                    'hrm/settings' => [\Modules\Essentials\Http\Controllers\EssentialsSettingsController::class, 'edit'],
+                    'hrm/attendance' => [\Modules\Essentials\Http\Controllers\AttendanceController::class, 'index'],
+                    'hrm/payroll' => [\Modules\Essentials\Http\Controllers\PayrollController::class, 'index'],
+                    'hrm/holiday' => [\Modules\Essentials\Http\Controllers\EssentialsHolidayController::class, 'index'],
+                    'hrm/shift' => [\Modules\Essentials\Http\Controllers\ShiftController::class, 'index'],
+                    'hrm/sales-target' => [\Modules\Essentials\Http\Controllers\SalesTargetController::class, 'index'],
+                ];
+                foreach ($hrmPages as $path => [$controller, $method]) try { $pages[$path] = $this->sanitize($this->read($request, ['path'=>$path,'controller'=>$controller,'params'=>[]], $method)); } catch (\Throwable $e) { report($e); $errors[$path] = 'HRM page could not be prepared.'; }
+            }
+            if ($user->can('essentials.crud_all_leave') || $user->can('essentials.crud_own_leave')) {
+                $essentialPages = [
+                    'essentials/dashboard' => [\Modules\Essentials\Http\Controllers\DashboardController::class, 'essentialsDashboard'],
+                    'essentials/document' => [\Modules\Essentials\Http\Controllers\DocumentController::class, 'index'],
+                    'essentials/todo' => [\Modules\Essentials\Http\Controllers\ToDoController::class, 'index'],
+                    'essentials/reminder' => [\Modules\Essentials\Http\Controllers\ReminderController::class, 'index'],
+                    'essentials/messages' => [\Modules\Essentials\Http\Controllers\EssentialsMessageController::class, 'index'],
+                    'essentials/allowance-deduction' => [\Modules\Essentials\Http\Controllers\EssentialsAllowanceAndDeductionController::class, 'index'],
+                    'essentials/knowledge-base' => [\Modules\Essentials\Http\Controllers\KnowledgeBaseController::class, 'index'],
+                ];
+                foreach ($essentialPages as $path => [$controller, $method]) try { $pages[$path] = $this->sanitize($this->read($request, ['path'=>$path,'controller'=>$controller,'params'=>[]], $method)); } catch (\Throwable $e) { report($e); $errors[$path] = 'Essentials page could not be prepared.'; }
+            }
+            if ($user->can('hms.add_booking') || $user->can('superadmin')) {
+                try {
+                    $controller = \Modules\Hms\Http\Controllers\HmsBookingController::class;
+                    $pages['bookings'] = $this->sanitize($this->read($request, ['path'=>'bookings','controller'=>$controller,'params'=>[]], 'index'));
+                    $pages['bookings/create'] = $this->sanitize($this->read($request, ['path'=>'bookings/create','controller'=>$controller,'params'=>[]], 'create'));
+                } catch (\Throwable $e) { report($e); $errors['bookings'] = 'Room reservations could not be prepared.'; }
+            }
+            if ($user->can('hms.add_booking') || $user->can('superadmin')) {
+                $hmsPages = [
+                    'hms/dashboard' => [\Modules\Hms\Http\Controllers\HmsController::class, 'index'],
+                    'hms/floors' => [\Modules\Hms\Http\Controllers\HmsFloorController::class, 'index'],
+                    'hms/rooms' => [\Modules\Hms\Http\Controllers\RoomController::class, 'index'],
+                    'hms/room_status' => [\Modules\Hms\Http\Controllers\RoomController::class, 'room_status'],
+                    'hms/room/pricing' => [\Modules\Hms\Http\Controllers\RoomController::class, 'pricing'],
+                ];
+                foreach ($hmsPages as $path => [$controller, $method]) try { $pages[$path] = $this->sanitize($this->read($request, ['path'=>$path,'controller'=>$controller,'params'=>[]], $method)); } catch (\Throwable $e) { report($e); $errors[$path] = 'HMS page could not be prepared.'; }
+            }
+            $simpleResources = [
+                'barcodes' => [\App\Http\Controllers\BarcodeController::class, 'barcode.view'],
+                'printers' => [\App\Http\Controllers\PrinterController::class, 'printer.view'],
+                'tax-rates' => [\App\Http\Controllers\TaxRateController::class, 'tax_rate.view'],
+            ];
+            foreach ($simpleResources as $resource => [$controller, $permission]) if ($user->can($permission)) {
+                try {
+                    $pages[$resource] = $this->sanitize($this->read($request, ['path'=>$resource,'controller'=>$controller,'params'=>[]], 'index'));
+                    if ($user->can(str_replace(['barcodes','printers','tax-rates'], ['barcode','printer','tax_rate'], $resource).'.create')) $pages[$resource.'/create'] = $this->sanitize($this->read($request, ['path'=>$resource.'/create','controller'=>$controller,'params'=>[]], 'create'));
+                } catch (\Throwable $e) { report($e); $errors[$resource] = 'Resource could not be prepared.'; }
             }
             $stockAdjustments = [];
             if (OfflineStockAdjustments::permissions($user)['view']) {
