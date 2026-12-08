@@ -99,6 +99,19 @@ test('failed downloads do not retry in a loop, overwrite the outbox, or mark pre
     assert.match(s.context.offlineApp.workspaceStatus, /paused/);
     s.context.navigator.onLine = false; await s.api.start(); assert.equal(s.requests.length, 1);
 });
+
+test('workspace network downloads do not hold the sale-save synchronization lock', async () => {
+    const s = setup(), originalFetch = s.context.fetch;
+    let syncLocked = false, downloads = 0;
+    s.context.navigator.locks.request = async (name, options, work) => {
+        const callback = work || options;
+        if (name === 'innfusion-offline-sync') syncLocked = true;
+        try { return await callback({}); } finally { if (name === 'innfusion-offline-sync') syncLocked = false; }
+    };
+    s.stored.set('workspace:templates', { data: s.bundle });
+    s.context.fetch = async (...args) => { downloads++; assert.equal(syncLocked, false); return originalFetch(...args); };
+    await s.api.start(); assert.equal(downloads, 1); assert.equal(s.stored.get('workspace:progress').data.complete, true);
+});
 test('prepared contacts retain separate customer and supplier cells for both-type contacts', async () => {
     const s = setup(), entry = { id: '1', key: '1', version: 'a'.repeat(64), stamp: 'b'.repeat(64), record: { id: 1, type: 'both' } };
     for (const type of ['supplier', 'customer']) await s.api.persist({ collection: 'party-records', path: 'contacts?type=' + type, params: { type } }, { ...entry, row: { name: type } }, s.owner);

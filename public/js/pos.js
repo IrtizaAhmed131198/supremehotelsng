@@ -1582,7 +1582,30 @@ function get_recent_transactions(status, element_obj) {
 }
 
 //variation_id is null when weighing_scale_barcode is used.
+function enqueue_pos_rows(work) {
+    window.posRowsPending = (window.posRowsPending || 0) + 1;
+    document.querySelectorAll('.pos-form-actions button, #pos-save').forEach(function(button) {
+        if (!button.disabled) { button.dataset.posRowDisabled = 'true'; button.disabled = true; }
+    });
+    var next = (window.posRowsQueue || Promise.resolve()).then(work);
+    window.posRowsQueue = next.catch(function(error) {
+        toastr.error(error.message || 'Could not load the product. Please try again.');
+    }).finally(function() {
+        window.posRowsPending--;
+        if (!window.posRowsPending) document.querySelectorAll('[data-pos-row-disabled]').forEach(function(button) {
+            delete button.dataset.posRowDisabled; button.disabled = false;
+        });
+    });
+    return window.posRowsQueue;
+}
+
 function pos_product_row(variation_id = null, purchase_line_id = null, weighing_scale_barcode = null, quantity = 1) {
+    return enqueue_pos_rows(function() {
+        return load_pos_product_row(variation_id, purchase_line_id, weighing_scale_barcode, quantity);
+    });
+}
+
+function load_pos_product_row(variation_id = null, purchase_line_id = null, weighing_scale_barcode = null, quantity = 1) {
 
     //Get item addition method
     var item_addtn_method = 0;
@@ -1685,15 +1708,17 @@ function pos_product_row(variation_id = null, purchase_line_id = null, weighing_
 
         // Try to hydrate cache from localStorage if available
         (function hydrateCache() {
+            if (window.posApiCache.hydrated) return;
+            window.posApiCache.hydrated = true;
             try {
                 if (!window.localStorage) return;
                 var raw = localStorage.getItem(window.posApiCache.storageKey);
                 if (!raw) return;
                 var obj = JSON.parse(raw);
                 if (!obj || !obj.items) return;
-                obj.items.forEach(function(it) {
+                obj.items.slice(-100).forEach(function(it) {
                     // ignore expired entries
-                    if (it.ts && it.key && it.data) {
+                    if (it.ts && it.key && it.data && Date.now() - it.ts < window.posApiCache.ttl) {
                         window.posApiCache.map.set(it.key, { ts: it.ts, data: it.data });
                     }
                 });
@@ -1703,16 +1728,20 @@ function pos_product_row(variation_id = null, purchase_line_id = null, weighing_
         })();
 
         function persistCache() {
-            try {
-                if (!window.localStorage) return;
-                var items = [];
-                window.posApiCache.map.forEach(function(v, k) {
-                    items.push({ key: k, ts: v.ts, data: v.data });
-                });
-                localStorage.setItem(window.posApiCache.storageKey, JSON.stringify({ items: items }));
-            } catch (e) {
-                // ignore storage quota errors
-            }
+            clearTimeout(window.posApiCache.persistTimer);
+            window.posApiCache.persistTimer = setTimeout(function() {
+                try {
+                    if (!window.localStorage) return;
+                    var items = [];
+                    window.posApiCache.map.forEach(function(v, k) {
+                        if (Date.now() - v.ts < window.posApiCache.ttl) items.push({ key: k, ts: v.ts, data: v.data });
+                        else window.posApiCache.map.delete(k);
+                    });
+                    localStorage.setItem(window.posApiCache.storageKey, JSON.stringify({ items: items.slice(-100) }));
+                } catch (e) {
+                    // ignore storage quota errors
+                }
+            }, 250);
         }
 
         var requestUrl = '/sells/pos/get_product_row/' + variation_id + '/' + location_id;
@@ -1732,6 +1761,10 @@ function pos_product_row(variation_id = null, purchase_line_id = null, weighing_
         var cacheKey = requestUrl + '?' + $.param(requestData);
 
         function handleProductRowResult(result) {
+            if (String($('input#location_id').val()) !== String(location_id) || String($('select#customer_id').val()) !== String(customer_id)) {
+                toastr.error('Location or customer changed while the product was loading. Please add it again.');
+                return;
+            }
             if (result.success) {
                 $('table#pos_table tbody')
                     .append(result.html_content)
@@ -1789,10 +1822,9 @@ function pos_product_row(variation_id = null, purchase_line_id = null, weighing_
 
         if (window.offlinePos?.isLocal()) {
             const productRows = window.offlineDrafts?.onPage() ? offlineDrafts : offlinePos;
-            productRows.productRow(requestUrl, requestData).then(handleProductRowResult).catch(function(error) {
+            return productRows.productRow(requestUrl, requestData).then(handleProductRowResult).catch(function(error) {
                 toastr.error(error.message); $('input#search_product').focus().select();
             });
-            return;
         }
         if (!navigator.onLine && (!window.offlineApp?.authorized || offlineApp.expiresAt <= Date.now())) {
             toastr.error('Offline access is locked. Connect and sign in again.');
@@ -1811,152 +1843,47 @@ function pos_product_row(variation_id = null, purchase_line_id = null, weighing_
             return;
         }
 
-        // If offline, try to use Service Worker Cache Storage as a fallback
-        if (!navigator.onLine && 'caches' in window) {
-            var fullUrl = requestUrl + '?' + $.param(requestData);
-            caches.match(fullUrl).then(function(response) {
-                if (response) {
-                    response.json().then(function(data) {
-                        try {
-                            // store in local cache for future
-                            if (data && data.success) {
-                                window.posApiCache.map.set(cacheKey, { ts: Date.now(), data: data });
-                                persistCache();
-                                try { idbPut(cacheKey, data).catch(function() {}); } catch (e) {}
-                            }
-                        } catch (e) {}
-                        handleProductRowResult(data);
-                    }).catch(function() {
-                        toastr.error('Cached response corrupted.');
-                        $('input#search_product').focus().select();
-                    });
-                } else {
-                    // No cache found in CacheStorage, try stale local cache if present or IndexedDB
-                    if (cached && cached.data) {
-                        handleProductRowResult(cached.data);
-                    } else if ('indexedDB' in window) {
-                        idbGet(cacheKey).then(function(rec) {
-                            if (rec && rec.data) {
-                                handleProductRowResult(rec.data);
-                            } else {
-                                toastr.error('Offline and no cached product data available.');
-                                $('input#search_product').focus().select();
-                            }
-                        }).catch(function() {
-                            toastr.error('Offline and no cached product data available.');
-                            $('input#search_product').focus().select();
-                        });
-                    } else {
-                        toastr.error('Offline and no cached product data available.');
-                        $('input#search_product').focus().select();
-                    }
-                }
-            }).catch(function() {
-                // caches.match failed, fallback to stale local cache or IndexedDB
-                if (cached && cached.data) {
-                    handleProductRowResult(cached.data);
-                } else if ('indexedDB' in window) {
-                    idbGet(cacheKey).then(function(rec) {
-                        if (rec && rec.data) {
-                            handleProductRowResult(rec.data);
-                        } else {
-                            toastr.error('Offline and no cached product data available.');
-                            $('input#search_product').focus().select();
-                        }
-                    }).catch(function() {
-                        toastr.error('Offline and no cached product data available.');
-                        $('input#search_product').focus().select();
-                    });
-                } else {
-                    toastr.error('Offline and no cached product data available.');
-                    $('input#search_product').focus().select();
+        async function fallbackProductRow() {
+            if (cached && cached.data) return cached.data;
+            if ('caches' in window) {
+                try {
+                    var response = await caches.match(requestUrl + '?' + $.param(requestData));
+                    if (response) return await response.json();
+                } catch (error) { /* Try the scoped record cache next. */ }
+            }
+            if ('indexedDB' in window) {
+                var record = await idbGet(cacheKey);
+                if (record && record.data) return record.data;
+            }
+            throw new Error('Could not fetch product row.');
+        }
+        function rememberProductRow(result) {
+            if (result && result.success) {
+                window.posApiCache.map.set(cacheKey, { ts: Date.now(), data: result });
+                while (window.posApiCache.map.size > 100) window.posApiCache.map.delete(window.posApiCache.map.keys().next().value);
+                persistCache();
+                idbPut(cacheKey, result).catch(function() {});
+            }
+        }
+        if (!navigator.onLine) {
+            return fallbackProductRow().then(handleProductRowResult).catch(function(error) {
+                toastr.error(error.message); $('input#search_product').focus().select();
+            });
+        }
+        // Keep barcode additions in order without blocking the browser while the server responds.
+        return new Promise(function(done) {
+            $.ajax({
+                method: 'GET', url: requestUrl, async: true, data: requestData, dataType: 'json', timeout: 30000,
+                success: function(result) {
+                    try { rememberProductRow(result); handleProductRowResult(result); }
+                    finally { done(); }
+                },
+                error: function() {
+                    fallbackProductRow().then(handleProductRowResult).catch(function(error) {
+                        toastr.error(error.message); $('input#search_product').focus().select();
+                    }).finally(done);
                 }
             });
-            return;
-        }
-
-        // Online: Make AJAX request and cache successful responses
-        $.ajax({
-            method: 'GET',
-            url: requestUrl,
-            async: false,
-            data: requestData,
-            dataType: 'json',
-            success: function(result) {
-                try {
-                    if (result && result.success) {
-                        // store in cache
-                        window.posApiCache.map.set(cacheKey, { ts: Date.now(), data: result });
-                        // persist
-                        persistCache();
-                        try { idbPut(cacheKey, result).catch(function() {}); } catch (e) {}
-                    }
-                } catch (e) {}
-                handleProductRowResult(result);
-            },
-            error: function() {
-                // try to use stale local cache if available
-                if (cached && cached.data) {
-                    handleProductRowResult(cached.data);
-                } else {
-                    // As a last resort, try CacheStorage even when online (network blip)
-                    if ('caches' in window) {
-                        var fullUrl = requestUrl + '?' + $.param(requestData);
-                        caches.match(fullUrl).then(function(response) {
-                            if (response) {
-                                response.json().then(function(data) {
-                                    try {
-                                        if (data && data.success) {
-                                            window.posApiCache.map.set(cacheKey, { ts: Date.now(), data: data });
-                                            persistCache();
-                                            try { idbPut(cacheKey, data).catch(function() {}); } catch (e) {}
-                                        }
-                                    } catch (e) {}
-                                    handleProductRowResult(data);
-                                }).catch(function() {
-                                    toastr.error('Could not fetch product row.');
-                                    $('input#search_product').focus().select();
-                                });
-                            } else if ('indexedDB' in window) {
-                                idbGet(cacheKey).then(function(rec) {
-                                    if (rec && rec.data) {
-                                        handleProductRowResult(rec.data);
-                                    } else {
-                                        toastr.error('Could not fetch product row.');
-                                        $('input#search_product').focus().select();
-                                    }
-                                }).catch(function() {
-                                    toastr.error('Could not fetch product row.');
-                                    $('input#search_product').focus().select();
-                                });
-                            } else {
-                                toastr.error('Could not fetch product row.');
-                                $('input#search_product').focus().select();
-                            }
-                        }).catch(function() {
-                            if ('indexedDB' in window) {
-                                idbGet(cacheKey).then(function(rec) {
-                                    if (rec && rec.data) {
-                                        handleProductRowResult(rec.data);
-                                    } else {
-                                        toastr.error('Could not fetch product row.');
-                                        $('input#search_product').focus().select();
-                                    }
-                                }).catch(function() {
-                                    toastr.error('Could not fetch product row.');
-                                    $('input#search_product').focus().select();
-                                });
-                            } else {
-                                toastr.error('Could not fetch product row.');
-                                $('input#search_product').focus().select();
-                            }
-                        });
-                    } else {
-                        toastr.error('Could not fetch product row.');
-                        $('input#search_product').focus().select();
-                    }
-                }
-            }
         });
     }
 }
@@ -3000,12 +2927,14 @@ function get_sales_orders() {
 
 $("#sales_order_ids").on("select2:select", function (e) {
     var sales_order_id = e.params.data.id;
+    return enqueue_pos_rows(function() {
     var product_row = $('input#product_row_count').val();
     var location_id = $('input#location_id').val();
-    $.ajax({
+    return $.ajax({
         method: 'GET',
         url: '/get-sales-order-lines',
-        async: false,
+        async: true,
+        timeout: 30000,
         data: {
             product_row: product_row,
             sales_order_id: sales_order_id
@@ -3053,6 +2982,7 @@ $("#sales_order_ids").on("select2:select", function (e) {
                     .select();
             }
         },
+    });
     });
 });
 

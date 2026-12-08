@@ -13,7 +13,7 @@ importScripts(new URL('js/offline-stock-adjustments-data.js', APP_BASE).href);
 importScripts(new URL('js/offline-stock-transfers-data.js', APP_BASE).href);
 importScripts(new URL('js/offline-sales-orders-data.js', APP_BASE).href);
 importScripts(new URL('js/offline-quotations-data.js', APP_BASE).href);
-const CACHE = 'innfusion-shell-v85:' + APP_BASE.pathname;
+const CACHE = 'innfusion-shell-v86:' + APP_BASE.pathname;
 const SHELL = ['js/offline-hrm-sales-targets.js', 'js/offline-designations.js', 'js/offline-departments.js', 'js/offline-expenses-data.js', 'js/offline-expenses.js', 'js/offline-stock-adjustments-data.js', 'js/offline-stock-adjustments.js', 'js/offline-stock-transfers-data.js', 'js/offline-stock-transfers.js', 'js/offline-purchases.js', 'js/offline-discounts.js', 'offline.html', 'css/offline.css', 'js/offline-store.js', 'js/offline-drafts.js', 'js/offline-quotations-data.js', 'js/offline-sales-orders-data.js', 'js/offline-sales-orders.js',
     'js/sync-manager.js', 'js/offline-handler.js', 'js/offline-catalogue.js',
     'js/offline-dashboard.js', 'js/offline-dashboard-policy.js', 'js/offline-dashboard-data.js',

@@ -1,6 +1,6 @@
 <?php
 
 return [
-    // A previously verified device may access its local data for this many hours.
-    'access_hours' => 8,
+    // Zero keeps a verified device available until logout or an online authorization denial.
+    'access_hours' => (int) env('OFFLINE_ACCESS_HOURS', 0),
 ];

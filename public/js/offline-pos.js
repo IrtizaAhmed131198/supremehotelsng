@@ -153,6 +153,7 @@
         return data.stripSecrets(original.replace(/<form\b(?=[^>]*\bid=["'](?:add|edit)_pos_sell_form["'])[^>]*>[\s\S]*?<\/form>/i, () => clone.outerHTML));
     }
     async function save(serialized, entityId) {
+        if (window.posRowsPending > 0) throw new Error('Products are still loading. Please wait before saving the sale.');
         const owner = await offlineStore.identity(), cfg = await config();
         if (entityId) await seedEditRecord(entityId, cfg);
         const state = await data.state(), record = entityId ? state.get(entityId) : null;

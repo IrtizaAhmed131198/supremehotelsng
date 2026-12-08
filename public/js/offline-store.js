@@ -11,14 +11,20 @@
     function open() {
         if (!root.indexedDB) return Promise.reject(new Error('Browser storage is unavailable.'));
         if (!opening) opening = new Promise((resolve, reject) => {
-            const request = indexedDB.open(databaseName, 1);
+            const request = indexedDB.open(databaseName, 2);
             request.onupgradeneeded = () => {
                 const db = request.result;
-                db.createObjectStore('meta', { keyPath: 'id' });
-                const records = db.createObjectStore('records', { keyPath: 'id' });
-                records.createIndex('scope', 'scope');
-                const queue = db.createObjectStore('queue', { keyPath: 'id' });
-                queue.createIndex('scope', 'scope');
+                if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', { keyPath: 'id' });
+                const records = db.objectStoreNames.contains('records')
+                    ? request.transaction.objectStore('records') : db.createObjectStore('records', { keyPath: 'id' });
+                if (!records.indexNames.contains('scope')) records.createIndex('scope', 'scope');
+                if (!records.indexNames.contains('scopeCollectionLocation')) {
+                    records.createIndex('scopeCollectionLocation', ['scope', 'collection', 'locationId']);
+                }
+                if (!db.objectStoreNames.contains('queue')) {
+                    const queue = db.createObjectStore('queue', { keyPath: 'id' });
+                    queue.createIndex('scope', 'scope');
+                }
             };
             request.onsuccess = () => {
                 request.result.onversionchange = () => { request.result.close(); opening = null; };
@@ -42,9 +48,14 @@
         });
     }
 
+    function expired(active) {
+        if (active.persistentAccess === true && active.expiresAt === null) return false;
+        return !Number.isFinite(active.expiresAt) || active.expiresAt <= Date.now();
+    }
+
     async function identity() {
         const active = await operation('meta', 'readonly', store => store.get('active'));
-        if (!active || active.locked || active.expiresAt <= Date.now() || active.verifiedAt > Date.now() + 60000 ||
+        if (!active || active.locked || expired(active) || !Number.isFinite(active.verifiedAt) || active.verifiedAt > Date.now() + 60000 ||
             (expectedScope && active.scope !== expectedScope)) {
             throw new Error('Offline access is locked or expired. Connect and sign in again.');
         }
@@ -53,14 +64,15 @@
 
     async function establish(session) {
         const scope = JSON.stringify([String(session.businessId), String(session.userId)]);
-        if (!session.userId || !session.businessId || (expectedScope && scope !== expectedScope) || !Number.isFinite(session.expiresAt) ||
-            !Number.isFinite(session.verifiedAt) || session.expiresAt <= Date.now()) {
+        if (!session.userId || !session.businessId || (expectedScope && scope !== expectedScope) || expired(session) ||
+            !Number.isFinite(session.verifiedAt)) {
             throw new Error('The server session does not match this page. Reload after signing in.');
         }
         // Do not persist credentials, session cookies or CSRF tokens.
         await operation('meta', 'readwrite', store => store.put({
             id: 'active', scope, userId: String(session.userId), businessId: String(session.businessId),
-            expiresAt: session.expiresAt, verifiedAt: session.verifiedAt, locked: false
+            expiresAt: session.expiresAt, persistentAccess: session.persistentAccess === true && session.expiresAt === null,
+            verifiedAt: session.verifiedAt, locked: false
         }));
         return identity();
     }
@@ -86,7 +98,7 @@
             const request = tx.objectStore('meta').get('active');
             request.onsuccess = () => {
                 const current = request.result;
-                if (!current || current.locked || current.scope !== active.scope || current.expiresAt <= Date.now()) {
+                if (!current || current.locked || current.scope !== active.scope || expired(current)) {
                     failure = new Error('The active account changed before saving.'); tx.abort(); return;
                 }
                 tx.objectStore('records').put(record);
@@ -106,8 +118,7 @@
 
     async function list(collection, locationId = 'business') {
         const active = await identity();
-        const records = await operation('records', 'readonly', store => store.index('scope').getAll(active.scope));
-        return records.filter(record => record.collection === collection && record.locationId === String(locationId));
+        return operation('records', 'readonly', store => store.index('scopeCollectionLocation').getAll([active.scope, collection, String(locationId)]));
     }
 
     async function clear(collection, locationId = 'business') {

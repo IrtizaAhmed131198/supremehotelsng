@@ -17,7 +17,7 @@
             active = await offlineStore.identity();
             queue = await offlineStore.pending();
             app.authorized = true;
-            app.expiresAt = active.expiresAt;
+            app.expiresAt = active.persistentAccess === true ? Infinity : active.expiresAt;
         } catch (error) {
             app.authorized = false;
             app.expiresAt = 0;
@@ -135,7 +135,7 @@
             document.getElementById('offline-message').textContent = message;
             document.getElementById('offline-verified').textContent = active
                 ? 'Last verified: ' + new Date(active.verifiedAt).toLocaleString() +
-                  '. Offline access expires: ' + new Date(active.expiresAt).toLocaleString() + '.' : '';
+                  (active.persistentAccess === true ? '. Offline access stays available until sign out.' : '. Offline access expires: ' + new Date(active.expiresAt).toLocaleString() + '.') : '';
             const list = document.getElementById('offline-queue');
             list.replaceChildren();
             queue.forEach(item => {

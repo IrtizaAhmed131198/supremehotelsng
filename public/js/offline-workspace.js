@@ -138,24 +138,29 @@
                     const known = {};
                     for (const item of await offlineStore.list('workspace-stamps')) if (Object.hasOwn(progress.cursors, item.data.path)) (known[item.data.path] ||= {})[item.data.key] = item.data.stamp;
                     offlineApp.workspaceStatus = 'Synchronizing offline records (' + (round + 1) + '/' + MAX_REQUESTS + ').'; await offlineApp.render();
+                    // Persist the POS catalogue before preparing unrelated sale actions/modules.
+                    const draftPage = window.offlineDashboardPolicy?.draftRoute?.(window.location?.href || document.baseURI, base) || window.offlineDashboardPolicy?.quotationRoute?.(window.location?.href || document.baseURI, base);
+                    const discountPage = window.offlineDashboardPolicy?.discountRoute?.(window.location?.href || document.baseURI, base);
+                    const purchasePage = window.offlineDashboardPolicy?.purchaseRoute?.(window.location?.href || document.baseURI, base);
+                    const transferPage = window.offlineDashboardPolicy?.transferRoute?.(window.location?.href || document.baseURI, base);
+                    const adjustmentPage = window.offlineDashboardPolicy?.adjustmentRoute?.(window.location?.href || document.baseURI, base);
+                    const expensePage = window.offlineDashboardPolicy?.expenseRoute?.(window.location?.href || document.baseURI, base);
+                    const order = expensePage ? ['expenses'] : adjustmentPage ? ['stock-adjustments/products', 'stock-adjustments'] : transferPage ? ['stock-transfers/products', 'stock-transfers'] : purchasePage ? ['purchase-data/products', 'purchase-data/suppliers', 'purchase-data/requisitions', purchasePage.module] : discountPage ? ['discount', 'discount/products'] : draftPage ? ['drafts/products', 'drafts/customers', 'pos/products', 'pos/customers'] : ['pos/products', 'pos/customers', 'drafts/products', 'drafts/customers'];
+                    const priority = order.find(path => Object.hasOwn(progress.cursors, path));
+                    const cursors = priority ? { [priority]: progress.cursors[priority] } : progress.cursors;
+                    const response = await request('offline/workspace/state', owner, { cursors, known }, deadline);
+                    for (const [path, batch] of Object.entries(response.modules || {})) {
+                        const module = bundle.modules.find(module => module.path === path);
+                        if (!module || !Object.hasOwn(progress.cursors, path) || !Array.isArray(batch.entries) || !Array.isArray(batch.ids) || batch.next < progress.cursors[path]) throw new Error('Invalid offline data cursor.');
+                        if (['pos-products', 'sales-order-products'].includes(module.collection)) await assets({ pages: Object.fromEntries(batch.entries.map(entry => [entry.id, (entry.record?.suggestion || '') + (entry.record?.featured || '')])) }, owner, deadline);
+                        if (module.collection === 'sales-order-records') await assets({ pages: Object.fromEntries(batch.entries.map(entry => [entry.id, (entry.record?.edit_html || '') + (entry.record?.detail_html || '') + (entry.record?.status_html || '')])) }, owner, deadline);
+                        if (module.collection === 'pos-records') await assets({ pages: Object.fromEntries(batch.entries.flatMap(entry => Object.entries(entry.record?.action_views || {}).map(([key, html]) => [entry.id + ':' + key, html]))) }, owner, deadline);
+                    }
+                    // Network requests and asset preparation must not hold up local sale saves.
                     await navigator.locks.request('innfusion-offline-sync', async () => {
-                        // Persist the POS catalogue before preparing unrelated sale actions/modules.
-                        const draftPage = window.offlineDashboardPolicy?.draftRoute?.(window.location?.href || document.baseURI, base) || window.offlineDashboardPolicy?.quotationRoute?.(window.location?.href || document.baseURI, base);
-                        const discountPage = window.offlineDashboardPolicy?.discountRoute?.(window.location?.href || document.baseURI, base);
-                        const purchasePage = window.offlineDashboardPolicy?.purchaseRoute?.(window.location?.href || document.baseURI, base);
-                        const transferPage = window.offlineDashboardPolicy?.transferRoute?.(window.location?.href || document.baseURI, base);
-                        const adjustmentPage = window.offlineDashboardPolicy?.adjustmentRoute?.(window.location?.href || document.baseURI, base);
-                        const expensePage = window.offlineDashboardPolicy?.expenseRoute?.(window.location?.href || document.baseURI, base);
-                        const order = expensePage ? ['expenses'] : adjustmentPage ? ['stock-adjustments/products', 'stock-adjustments'] : transferPage ? ['stock-transfers/products', 'stock-transfers'] : purchasePage ? ['purchase-data/products', 'purchase-data/suppliers', 'purchase-data/requisitions', purchasePage.module] : discountPage ? ['discount', 'discount/products'] : draftPage ? ['drafts/products', 'drafts/customers', 'pos/products', 'pos/customers'] : ['pos/products', 'pos/customers', 'drafts/products', 'drafts/customers'];
-                        const priority = order.find(path => Object.hasOwn(progress.cursors, path));
-                        const cursors = priority ? { [priority]: progress.cursors[priority] } : progress.cursors;
-                        const response = await request('offline/workspace/state', owner, { cursors, known }, deadline);
+                        await active(owner);
                         for (const [path, batch] of Object.entries(response.modules || {})) {
                             const module = bundle.modules.find(module => module.path === path);
-                            if (!module || !Object.hasOwn(progress.cursors, path) || !Array.isArray(batch.entries) || !Array.isArray(batch.ids) || batch.next < progress.cursors[path]) throw new Error('Invalid offline data cursor.');
-                            if (['pos-products', 'sales-order-products'].includes(module.collection)) await assets({ pages: Object.fromEntries(batch.entries.map(entry => [entry.id, (entry.record?.suggestion || '') + (entry.record?.featured || '')])) }, owner, deadline);
-                            if (module.collection === 'sales-order-records') await assets({ pages: Object.fromEntries(batch.entries.map(entry => [entry.id, (entry.record?.edit_html || '') + (entry.record?.detail_html || '') + (entry.record?.status_html || '')])) }, owner, deadline);
-                            if (module.collection === 'pos-records') await assets({ pages: Object.fromEntries(batch.entries.flatMap(entry => Object.entries(entry.record?.action_views || {}).map(([key, html]) => [entry.id + ':' + key, html]))) }, owner, deadline);
                             if (batch.options) await offlineStore.put('workspace-options', path, batch.options, 'business', owner.scope);
                             for (const entry of batch.entries) await persist(module, entry, owner);
                             progress.seen[path] = [...new Set([...(progress.seen[path] || []), ...batch.ids])];

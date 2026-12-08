@@ -31,7 +31,12 @@ return [
     |
     */
 
-    'lifetime' => env('SESSION_LIFETIME', 120),
+    // POS terminals keep their login through idle periods. Explicit logout still ends it.
+    // A long cookie/storage lifetime is required by Laravel even with idle timeout disabled.
+    'idle_timeout_enabled' => env('SESSION_IDLE_TIMEOUT_ENABLED', false),
+    'lifetime' => env('SESSION_IDLE_TIMEOUT_ENABLED', false)
+        ? (int) env('SESSION_LIFETIME', 120)
+        : 5256000,
 
     'expire_on_close' => false,
 
