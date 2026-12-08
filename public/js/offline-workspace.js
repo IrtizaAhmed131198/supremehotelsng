@@ -113,7 +113,10 @@
     async function start() {
         if (running || !navigator.onLine || !window.offlineApp?.connected || !offlineApp.workspaceRevision || !navigator.locks || !navigator.serviceWorker) return;
         clearTimeout(resumeTimer);
-        running = true; let remaining = false, resumeDelay = 1500;
+        running = true;
+        offlineApp.workspacePreparing = true;
+        offlineApp.workspaceError = '';
+        let remaining = false, resumeDelay = 1500;
         try {
             await navigator.locks.request('innfusion-offline-workspace', { ifAvailable: true }, async lock => {
                 if (!lock) { remaining = true; resumeDelay = 7000; return; }
@@ -169,7 +172,8 @@
             });
         } catch (error) { offlineApp.workspaceStatus = error.retryAfter ? 'Offline download paused for rate limit; it will resume automatically.' : 'Offline preparation paused; next online visit resumes it.'; offlineApp.workspaceError = error.message; if (error.retryAfter) { remaining = true; resumeDelay = error.retryAfter; } }
         finally {
-            running = false; if (window.offlineApp) await offlineApp.render();
+            running = false; offlineApp.workspacePreparing = false;
+            if (window.offlineApp) await offlineApp.render();
             // Yield between bounded batches, then finish preparing this visit's data.
             if (remaining && navigator.onLine && offlineApp.connected) resumeTimer = setTimeout(start, resumeDelay);
         }

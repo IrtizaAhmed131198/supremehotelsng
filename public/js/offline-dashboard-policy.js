@@ -74,7 +74,6 @@
         businessLocationRoute(value,base){const url=new URL(value,base),app=new URL(base);if(url.origin!==app.origin)return null;const path=url.pathname.slice(app.pathname.length).replace(/\/$/,'');if(path==='business-location')return{kind:'list'};if(path==='business-location/create')return{kind:'create'};const m=path.match(/^business-location\/(\d+)\/edit$/);return m?{kind:'edit',id:m[1]}:null;},
         invoiceSchemeRoute(value,base){const url=new URL(value,base),app=new URL(base);if(url.origin!==app.origin)return null;const path=url.pathname.slice(app.pathname.length).replace(/\/$/,'');if(path==='invoice-schemes')return{kind:'list'};if(path==='invoice-schemes/create')return{kind:'create'};const m=path.match(/^invoice-schemes\/(\d+)\/edit$/);return m?{kind:'edit',id:m[1]}:null;},
         businessSettingsRoute(value,base){const url=new URL(value,base),app=new URL(base);if(url.origin!==app.origin)return null;return url.pathname.slice(app.pathname.length).replace(/\/$/,'')==='business/settings'?{kind:'settings'}:null;},
-        leaveTypeRoute(value,base){const url=new URL(value,base),app=new URL(base);if(url.origin!==app.origin)return null;const path=url.pathname.slice(app.pathname.length).replace(/\/$/,'');if(path==='hrm/leave-type')return{kind:'list'};if(path==='hrm/leave-type/create')return{kind:'create'};const m=path.match(/^hrm\/leave-type\/(\d+)\/edit$/);return m?{kind:'edit',id:m[1]}:null;},
         leaveRoute(value,base){const url=new URL(value,base),app=new URL(base);if(url.origin!==app.origin)return null;const path=url.pathname.slice(app.pathname.length).replace(/\/$/,'');if(path==='hrm/leave')return{kind:'list'};if(path==='hrm/leave/create')return{kind:'create'};const m=path.match(/^hrm\/leave\/(\d+)(\/edit)?$/);return m?{kind:m[2]?'edit':'view',id:m[1]}:null;},
         hrmResourceRoute(value,base){const url=new URL(value,base),app=new URL(base);if(url.origin!==app.origin)return null;const path=url.pathname.slice(app.pathname.length).replace(/\/$/,'');const allowed=['dashboard','settings','attendance','payroll','holiday','shift','sales-target'];return path.startsWith('hrm/')&&allowed.includes(path.slice(4))?{key:'hrm/'+path.slice(4)}:null;},
         essentialsRoute(value,base){const url=new URL(value,base),app=new URL(base);if(url.origin!==app.origin)return null;const path=url.pathname.slice(app.pathname.length).replace(/\/$/,'');const allowed=['dashboard','document','todo','reminder','messages','allowance-deduction','knowledge-base'];return path.startsWith('essentials/')&&allowed.includes(path.slice(10))?{key:'essentials/'+path.slice(10)}:null;},
@@ -84,7 +83,7 @@
         moduleRoute(value, base) {
             if(this.expensePaymentRoute(value,base))return true;
             if (this.draftRoute(value, base) || this.quotationRoute(value, base) || this.quotationListRoute(value, base) || this.draftListRoute(value, base)) return true;
-            return ['accountRoute', 'expenseRoute', 'adjustmentRoute', 'transferRoute', 'purchaseRoute', 'discountRoute', 'salesOrderRoute', 'posRoute', 'inventoryRoute', 'productRoute', 'userRoute', 'directoryRoute', 'variationRoute', 'priceGroupRoute', 'unitRoute', 'categoryRoute', 'brandRoute', 'warrantyRoute', 'businessLocationRoute', 'invoiceSchemeRoute', 'resourceRoute', 'businessSettingsRoute', 'leaveTypeRoute', 'leaveRoute', 'hrmResourceRoute', 'essentialsRoute', 'bookingRoute', 'hmsRoute'].some(name => Boolean(this[name](value, base)));
+            return ['accountRoute', 'expenseRoute', 'adjustmentRoute', 'transferRoute', 'purchaseRoute', 'discountRoute', 'salesOrderRoute', 'posRoute', 'inventoryRoute', 'productRoute', 'userRoute', 'directoryRoute', 'variationRoute', 'priceGroupRoute', 'unitRoute', 'categoryRoute', 'departmentRoute', 'designationRoute', 'brandRoute', 'warrantyRoute', 'businessLocationRoute', 'invoiceSchemeRoute', 'resourceRoute', 'businessSettingsRoute', 'leaveRoute', 'hrmResourceRoute', 'essentialsRoute', 'bookingRoute', 'hmsRoute'].some(name => Boolean(this[name](value, base)));
         },
         directoryRoute(value, base) {
             const url = new URL(value, base), app = new URL(base);
@@ -99,6 +98,28 @@
         brandRoute(value, base) {
             const url = new URL(value, base), app = new URL(base);
             return url.origin === app.origin && url.pathname.replace(/\/$/, '') === new URL('brands', base).pathname;
+        },
+        departmentRoute(value, base) {
+            const url = new URL(value, base), app = new URL(base);
+            if (url.origin !== app.origin || !url.pathname.startsWith(app.pathname) || url.searchParams.get('type') !== 'hrm_department') return null;
+            const path = url.pathname.slice(app.pathname.length).replace(/\/$/, '');
+            if (path === 'taxonomies') return { kind: 'list' };
+            if (path === 'taxonomies/create') return { kind: 'create' };
+            const match = path.match(/^taxonomies\/(\d+|local-[a-f0-9-]+)\/edit$/);
+            return match ? { kind: 'edit', id: match[1] } : null;
+        },
+        designationRoute(value, base) {
+            const url = new URL(value, base), app = new URL(base);
+            if (url.origin !== app.origin || !url.pathname.startsWith(app.pathname) || url.searchParams.get('type') !== 'hrm_designation') return null;
+            const path = url.pathname.slice(app.pathname.length).replace(/\/$/, '');
+            if (path === 'taxonomies') return { kind: 'list' };
+            if (path === 'taxonomies/create') return { kind: 'create' };
+            const match = path.match(/^taxonomies\/(\d+|local-[a-f0-9-]+)\/edit$/);
+            return match ? { kind: 'edit', id: match[1] } : null;
+        },
+        hrmSalesTargetRoute(value, base) {
+            const url = new URL(value, base);
+            return url.origin === new URL(base).origin && url.pathname.replace(/\/$/, '') === new URL('hrm/sales-target', base).pathname;
         },
         categoryRoute(value, base) {
             const url = new URL(value, base), app = new URL(base);

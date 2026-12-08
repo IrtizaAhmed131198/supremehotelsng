@@ -54,6 +54,9 @@ class TaxonomyController extends Controller
     public function index()
     {
         $category_type = $this->requestedTaxonomyType();
+        if (in_array($category_type, ['hrm_department', 'hrm_designation'], true) && !request()->ajax()) {
+            return $this->hrmTaxonomyPage($category_type);
+        }
         if ($category_type == 'product' && ! auth()->user()->can('category.view') && ! auth()->user()->can('category.create')) {
             abort(403, 'Unauthorized action.');
         }
@@ -150,6 +153,9 @@ class TaxonomyController extends Controller
     public function create()
     {
         $category_type = $this->requestedTaxonomyType();
+        if (in_array($category_type, ['hrm_department', 'hrm_designation'], true)) {
+            return $this->hrmTaxonomyPage($category_type);
+        }
         if ($category_type == 'product' && ! auth()->user()->can('category.create')) {
             abort(403, 'Unauthorized action.');
         }
@@ -277,6 +283,11 @@ class TaxonomyController extends Controller
     public function edit($id)
     {
         $category_type = $this->requestedTaxonomyType();
+        if (in_array($category_type, ['hrm_department', 'hrm_designation'], true)) {
+            Category::where('business_id', request()->session()->get('user.business_id'))
+                ->where('category_type', $category_type)->findOrFail($id);
+            return $this->hrmTaxonomyPage($category_type);
+        }
         if ($category_type == 'product' && ! auth()->user()->can('category.update')) {
             abort(403, 'Unauthorized action.');
         }
@@ -425,6 +436,26 @@ class TaxonomyController extends Controller
 
             return $output;
         }
+    }
+
+    protected function hrmTaxonomyPage(string $category_type)
+    {
+        $business_id = request()->session()->get('user.business_id');
+        $module_category_data = $this->moduleUtil->getTaxonomyData($category_type);
+        $permitted = auth()->user()->permitted_locations();
+        $department_data = [
+            'records' => Category::where('business_id', $business_id)->where('category_type', $category_type)
+                ->get()->map(fn ($row) => \App\Services\OfflineCategories::record($row))->values(),
+            'locations' => BusinessLocation::where('business_id', $business_id)->Active()
+                ->when($permitted !== 'all', fn ($query) => $query->whereIn('id', $permitted))
+                ->get(['id', 'name', 'location_id'])->mapWithKeys(fn ($row) => [$row->id => $row->name.($row->location_id ? ' ('.$row->location_id.')' : '')]),
+        ];
+
+        $designation = $category_type === 'hrm_designation';
+        return view($designation ? 'taxonomy.designations' : 'taxonomy.departments', [
+            'module_category_data' => $module_category_data,
+            $designation ? 'designation_data' : 'department_data' => $department_data,
+        ]);
     }
 
     public function getCategoriesApi()

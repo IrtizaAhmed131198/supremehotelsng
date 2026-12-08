@@ -318,6 +318,42 @@ test('product Categories preserves its query scope and cached page authorization
     state.state.scope = 'owner-1'; state.state.locked = true; assert.equal((await state.navigate('taxonomies?type=product')).status, 503);
 });
 
+test('departments reopen list and unvisited route forms offline from one scoped shell', async () => {
+    const s = setup(); await s.navigate('taxonomies?type=hrm_department'); s.state.offline = true;
+    for (const page of ['taxonomies', 'taxonomies/create', 'taxonomies/1/edit', 'taxonomies/local-a123/edit']) {
+        const response = await s.navigate(page + '?type=hrm_department');
+        assert.equal(response.status, 200); const html = await response.text();
+        assert.match(html, /Original form and table/); assert.doesNotMatch(html, /secret-token/);
+    }
+    s.state.scope = 'other'; assert.equal((await s.navigate('taxonomies?type=hrm_department')).status, 503);
+    s.state.scope = 'owner-1'; s.state.locked = true; assert.equal((await s.navigate('taxonomies/create?type=hrm_department')).status, 503);
+});
+
+test('designations reopen route forms offline and keep department shells and account scopes separate', async () => {
+    const s = setup();
+    await s.navigate('taxonomies?type=hrm_department');
+    s.state.offline = true;
+    assert.equal((await s.navigate('taxonomies?type=hrm_designation')).status, 503);
+    s.state.offline = false; await s.navigate('taxonomies?type=hrm_designation'); s.state.offline = true;
+    for (const page of ['taxonomies', 'taxonomies/create', 'taxonomies/1/edit', 'taxonomies/local-a123/edit']) {
+        const response = await s.navigate(page + '?type=hrm_designation');
+        assert.equal(response.status, 200); const html = await response.text();
+        assert.match(html, /Original form and table/); assert.doesNotMatch(html, /secret-token/);
+    }
+    s.state.scope = 'other'; assert.equal((await s.navigate('taxonomies?type=hrm_designation')).status, 503);
+    s.state.scope = 'owner-1'; s.state.locked = true; assert.equal((await s.navigate('taxonomies/create?type=hrm_designation')).status, 503);
+});
+
+test('HRM Sales Targets reopens its native snapshot ahead of generic HRM templates and enforces scope', async () => {
+    const s = setup(); await s.navigate('hrm/sales-target');
+    s.records.set(JSON.stringify(['owner-1', 'workspace', 'templates']), { data: { pages: { 'hrm/sales-target': '<html>Older generic page</html>' } } });
+    s.state.offline = true;
+    const response = await s.navigate('hrm/sales-target'); assert.equal(response.status, 200);
+    const html = await response.text(); assert.match(html, /Original form and table/); assert.doesNotMatch(html, /secret-token|Older generic page/);
+    s.state.scope = 'other'; assert.equal((await s.navigate('hrm/sales-target')).status, 503);
+    s.state.scope = 'owner-1'; s.state.locked = true; assert.equal((await s.navigate('hrm/sales-target')).status, 503);
+});
+
 test('Brands reopens the original cached page only for an authorized active scope', async () => {
     const state = setup(); await state.navigate('brands'); state.state.offline = true;
     const response = await state.navigate('brands'); assert.equal(response.headers.get('X-Offline-Brands'), 'snapshot'); assert.match(await response.text(), /Original form and table/);

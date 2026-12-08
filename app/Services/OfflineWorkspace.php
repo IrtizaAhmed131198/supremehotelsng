@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\{Cache, Facade, URL};
 
 class OfflineWorkspace
 {
-    const VERSION = 78;
+    const VERSION = 79;
 
     public static function productForm(\App\Product $product): array
     {
@@ -185,13 +185,6 @@ class OfflineWorkspace
             if ($user->can('business_settings.access')) {
                 try { $pages['business/settings'] = $this->sanitize($this->read($request, ['path'=>'business/settings','controller'=>\App\Http\Controllers\BusinessController::class,'params'=>[]], 'getBusinessSettings')); }
                 catch (\Throwable $e) { report($e); $errors['business/settings'] = 'Business settings could not be prepared.'; }
-            }
-            if ($user->can('essentials.crud_leave_type')) {
-                try {
-                    $controller = \Modules\Essentials\Http\Controllers\EssentialsLeaveTypeController::class;
-                    $pages['hrm/leave-type'] = $this->sanitize($this->read($request, ['path'=>'hrm/leave-type','controller'=>$controller,'params'=>[]], 'index'));
-                    $pages['hrm/leave-type/create'] = $this->sanitize($this->read($request, ['path'=>'hrm/leave-type/create','controller'=>$controller,'params'=>[]], 'create'));
-                } catch (\Throwable $e) { report($e); $errors['hrm/leave-type'] = 'Leave types could not be prepared.'; }
             }
             if ($user->can('essentials.crud_all_leave') || $user->can('essentials.crud_own_leave')) {
                 try {

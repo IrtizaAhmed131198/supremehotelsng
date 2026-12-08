@@ -24,6 +24,10 @@
 [hidden] { display: none !important; }
 @media print { .offline-status { display: none; } }
 [data-offline-dashboard-page="true"] #offline-status { display: none !important; }
+[data-offline-dashboard-page="true"] #offline-status[data-workspace]:not([data-workspace="ready"]) { display: block !important; }
+.offline-status[data-workspace="failed"], .offline-status[data-workspace="partial"], .offline-status[data-workspace="pending"] { border-color: #ad6d13; background: #fff8e8; }
+.offline-workspace-retry { display: block; margin-top: 8px; padding: 5px 8px; border: 1px solid #9aabba; border-radius: 4px; background: #fff; color: #172b3a; cursor: pointer; }
+.offline-workspace-retry:disabled { opacity: .55; cursor: default; }
 #dashboard-offline-notice { max-width: min(680px, 90vw); }
 #dashboard-offline-notice button { display: inline-block; margin: 6px 8px 0 0; padding: 5px 8px; border: 1px solid #9aabba; border-radius: 4px; background: white; color: #172b3a; }
 .offline-filter-status { font: 12px/1.5 system-ui,sans-serif; text-align: left; background: #fff; color: #172b3a; padding: 4px 8px; border-radius: 4px; margin-top: 8px; }

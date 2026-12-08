@@ -2,6 +2,9 @@
 @section('title', __('essentials::lang.sales_target'))
 
 @section('content')
+@if(isset($offline_sales_targets))
+<script type="application/json" id="offline_hrm_sales_targets">{!! json_encode($offline_sales_targets, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!}</script>
+@endif
 @include('essentials::layouts.nav_hrm')
 <section class="content-header">
     <h1>@lang('essentials::lang.sales_target')

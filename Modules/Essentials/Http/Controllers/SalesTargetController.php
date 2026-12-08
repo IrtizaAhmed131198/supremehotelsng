@@ -64,7 +64,8 @@ class SalesTargetController extends Controller
                 ->make(true);
         }
 
-        return view('essentials::sales_targets.index');
+        $offline_sales_targets = \App\Services\OfflineHrmSalesTargets::bundle(auth()->user());
+        return view('essentials::sales_targets.index', compact('offline_sales_targets'));
     }
 
     /**

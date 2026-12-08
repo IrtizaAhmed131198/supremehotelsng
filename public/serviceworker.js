@@ -13,8 +13,8 @@ importScripts(new URL('js/offline-stock-adjustments-data.js', APP_BASE).href);
 importScripts(new URL('js/offline-stock-transfers-data.js', APP_BASE).href);
 importScripts(new URL('js/offline-sales-orders-data.js', APP_BASE).href);
 importScripts(new URL('js/offline-quotations-data.js', APP_BASE).href);
-const CACHE = 'innfusion-shell-v78:' + APP_BASE.pathname;
-const SHELL = ['js/offline-expenses-data.js', 'js/offline-expenses.js', 'js/offline-stock-adjustments-data.js', 'js/offline-stock-adjustments.js', 'js/offline-stock-transfers-data.js', 'js/offline-stock-transfers.js', 'js/offline-purchases.js', 'js/offline-discounts.js', 'offline.html', 'css/offline.css', 'js/offline-store.js', 'js/offline-drafts.js', 'js/offline-quotations-data.js', 'js/offline-sales-orders-data.js', 'js/offline-sales-orders.js',
+const CACHE = 'innfusion-shell-v85:' + APP_BASE.pathname;
+const SHELL = ['js/offline-hrm-sales-targets.js', 'js/offline-designations.js', 'js/offline-departments.js', 'js/offline-expenses-data.js', 'js/offline-expenses.js', 'js/offline-stock-adjustments-data.js', 'js/offline-stock-adjustments.js', 'js/offline-stock-transfers-data.js', 'js/offline-stock-transfers.js', 'js/offline-purchases.js', 'js/offline-discounts.js', 'offline.html', 'css/offline.css', 'js/offline-store.js', 'js/offline-drafts.js', 'js/offline-quotations-data.js', 'js/offline-sales-orders-data.js', 'js/offline-sales-orders.js',
     'js/sync-manager.js', 'js/offline-handler.js', 'js/offline-catalogue.js',
     'js/offline-dashboard.js', 'js/offline-dashboard-policy.js', 'js/offline-dashboard-data.js',
     'js/offline-dashboard-filters.js', 'js/offline-products-data.js', 'js/offline-products.js', 'js/offline-users.js', 'js/offline-variations.js', 'js/offline-price-groups.js', 'js/offline-units.js', 'js/offline-categories.js', 'js/offline-brands.js', 'js/offline-warranties.js', 'js/offline-directory.js', 'js/offline-workspace-render.js', 'js/offline-workspace.js', 'js/offline-inventory-data.js', 'js/offline-inventory.js', 'js/offline-pos-data.js', 'js/offline-pos.js', 'js/offline-pos-actions.js', 'js/offline-account-reports.js', 'js/offline-profit-loss.js'].map(path => new URL(path, APP_BASE).href);
@@ -42,15 +42,47 @@ async function saveOriginalProductPage(request, response) {
         : offlineDashboardPolicy.directoryRoute(request.url, APP_BASE.href) ? 'directory-pages'
         : offlineDashboardPolicy.warrantyRoute(request.url, APP_BASE.href) ? 'warranty-pages'
         : offlineDashboardPolicy.brandRoute(request.url, APP_BASE.href) ? 'brand-pages'
+        : offlineDashboardPolicy.departmentRoute(request.url, APP_BASE.href) ? 'department-pages'
+        : offlineDashboardPolicy.designationRoute(request.url, APP_BASE.href) ? 'designation-pages'
+        : offlineDashboardPolicy.hrmSalesTargetRoute(request.url, APP_BASE.href) ? 'hrm-sales-target-pages'
         : offlineDashboardPolicy.categoryRoute(request.url, APP_BASE.href) ? 'category-pages'
         : offlineDashboardPolicy.unitRoute(request.url, APP_BASE.href) ? 'unit-pages'
         : offlineDashboardPolicy.priceGroupRoute(request.url, APP_BASE.href) ? 'price-group-pages'
         : offlineDashboardPolicy.variationRoute(request.url, APP_BASE.href) ? 'variation-pages'
         : offlineDashboardPolicy.userRoute(request.url, APP_BASE.href) ? 'user-pages' : 'product-pages';
     await offlineStore.put(collection, productPageKey(request.url), { html }, 'business', owner.scope);
+    if (['department-pages', 'designation-pages', 'hrm-sales-target-pages'].includes(collection)) {
+        // HRM list/create/edit routes share their taxonomy shell; scoped records fill the forms.
+        await offlineStore.put(collection, 'shell', { html }, 'business', owner.scope);
+    }
 }
 
 self.addEventListener('message', event => {
+    if (['PREPARE_DEPARTMENTS', 'PREPARE_DESIGNATIONS', 'PREPARE_SALES_TARGETS'].includes(event.data?.type)) {
+        event.waitUntil((async () => {
+            try {
+                const owner = await offlineStore.identity();
+                const designation = event.data.type === 'PREPARE_DESIGNATIONS';
+                const salesTargets = event.data.type === 'PREPARE_SALES_TARGETS';
+                const sourceRoute = event.source && (salesTargets ? offlineDashboardPolicy.hrmSalesTargetRoute(event.source.url, APP_BASE.href) : designation ? offlineDashboardPolicy.designationRoute(event.source.url, APP_BASE.href) : offlineDashboardPolicy.departmentRoute(event.source.url, APP_BASE.href));
+                if (!sourceRoute || event.data.scope !== owner.scope) return;
+                const assets = event.data.assets;
+                if (!Array.isArray(assets) || assets.length > 256 || assets.some(value => !offlineDashboardPolicy.isAsset(value, APP_BASE.href))) return;
+                const page = salesTargets ? 'hrm/sales-target' : 'taxonomies?type=' + (designation ? 'hrm_designation' : 'hrm_department');
+                const request = new Request(new URL(page, APP_BASE), { credentials: 'same-origin', cache: 'no-store' });
+                const response = await fetch(request);
+                await saveOriginalProductPage(request, response);
+                const cache = await caches.open(dashboardCache(owner));
+                await Promise.all(assets.map(async value => {
+                    const response = await fetch(value, { mode: new URL(value).origin === self.location.origin ? 'same-origin' : 'no-cors' });
+                    if (!response.ok && response.type !== 'opaque') throw new Error('A department asset could not be prepared.');
+                    await cache.put(value, response);
+                }));
+                event.ports[0]?.postMessage({ ready: true });
+            } catch (error) { event.ports[0]?.postMessage({ ready: false }); }
+        })());
+        return;
+    }
     if (event.data?.type !== 'SAVE_HOME') return;
     event.waitUntil((async () => {
         try {
@@ -129,6 +161,8 @@ self.addEventListener('fetch', event => {
         event.respondWith((async () => {
             let networkResponse;
             try {
+                if (offlineDashboardPolicy.departmentRoute(url.href, APP_BASE.href)?.id?.startsWith('local-')) throw new Error('Use the saved local department.');
+                if (offlineDashboardPolicy.designationRoute(url.href, APP_BASE.href)?.id?.startsWith('local-')) throw new Error('Use the saved local designation.');
                 if (offlineDashboardPolicy.purchaseRoute(url.href, APP_BASE.href) && url.searchParams.has('offline_purchase')) throw new Error('Preserve the saved local purchase.');
                 const expensePayment=offlineDashboardPolicy.expensePaymentRoute(url.href,APP_BASE.href);
                 let preparedExpensePayment=false;if(expensePayment){try{preparedExpensePayment=Boolean((await offlineExpensesData.state()).get(expensePayment.id));}catch(error){/* Online verification remains reachable when local identity expired. */}}
@@ -168,6 +202,12 @@ self.addEventListener('fetch', event => {
                 }
                 if (response.status < 500) return response;
             } catch (error) { /* Try only an authorized snapshot of the requested dashboard. */ }
+            if (offlineDashboardPolicy.hrmSalesTargetRoute(url.href, APP_BASE.href)) {
+                try {
+                    const snapshot = await offlineStore.get('hrm-sales-target-pages', 'shell');
+                    if (snapshot) return new Response(snapshot.data.html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+                } catch (error) { /* Require the active account's authorized Sales Targets snapshot. */ }
+            }
             try {
                 if (invoiceRoute) {
                     const record = [...(await offlinePosData.state()).records.values()].find(row => row.invoice_token === decodeURIComponent(invoiceRoute[1]));
@@ -193,8 +233,6 @@ self.addEventListener('fetch', event => {
                     }
                     const businessSettingsRoute = offlineDashboardPolicy.businessSettingsRoute(url.href, APP_BASE.href);
                     if (businessSettingsRoute) return new Response(bundle.pages['business/settings'] || '<h1>Business settings are not prepared offline.</h1>', { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
-                    const leaveTypeRoute = offlineDashboardPolicy.leaveTypeRoute(url.href, APP_BASE.href);
-                    if (leaveTypeRoute) { const key = leaveTypeRoute.kind === 'list' ? 'hrm/leave-type' : 'hrm/leave-type/create'; return new Response(bundle.pages[key] || '<h1>Leave types are not prepared offline.</h1>', { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } }); }
                     const leaveRoute = offlineDashboardPolicy.leaveRoute(url.href, APP_BASE.href);
                     if (leaveRoute) { const key = leaveRoute.kind === 'list' ? 'hrm/leave' : 'hrm/leave/create'; return new Response(bundle.pages[key] || '<h1>Leaves are not prepared offline.</h1>', { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } }); }
                     const hrmResource = offlineDashboardPolicy.hrmResourceRoute(url.href, APP_BASE.href);
@@ -465,6 +503,18 @@ self.addEventListener('fetch', event => {
                     if (snapshot) return new Response(snapshot.data.html, { headers: { 'Content-Type': 'text/html; charset=utf-8',
                         'Cache-Control': 'no-store', 'X-Offline-Units': 'snapshot' } });
                 } catch (error) { /* Require an authorized, unexpired snapshot. */ }
+            }
+            if (offlineDashboardPolicy.departmentRoute(url.href, APP_BASE.href)) {
+                try {
+                    const snapshot = await offlineStore.get('department-pages', 'shell');
+                    if (snapshot) return new Response(snapshot.data.html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+                } catch (error) { /* Require an authorized, unexpired department snapshot. */ }
+            }
+            if (offlineDashboardPolicy.designationRoute(url.href, APP_BASE.href)) {
+                try {
+                    const snapshot = await offlineStore.get('designation-pages', 'shell');
+                    if (snapshot) return new Response(snapshot.data.html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+                } catch (error) { /* Require an authorized, unexpired designation snapshot. */ }
             }
             if (offlineDashboardPolicy.categoryRoute(url.href, APP_BASE.href)) {
                 try {

@@ -92,7 +92,11 @@ test('changed rows save into existing CRUD collections and stamps are sent for i
 });
 test('failed downloads do not retry in a loop, overwrite the outbox, or mark preparation complete', async () => {
     const s = setup(); s.context.fetch = async (url, options) => { s.requests.push({ url, options }); return { ok: false, status: 503, headers: { get: () => 'application/json' } }; };
-    await s.api.start(); assert.equal(s.requests.length, 1); assert.equal(s.stored.size, 0); assert.match(s.context.offlineApp.workspaceStatus, /paused/);
+    await s.api.start(); assert.equal(s.requests.length, 1);
+    // Request pacing metadata is saved even when the download fails; no partial bundle is committed.
+    assert.equal(s.stored.has('workspace:templates'), false); assert.equal(s.stored.has('workspace:progress'), false);
+    assert.equal(s.context.offlineApp.workspacePreparing, false); assert.match(s.context.offlineApp.workspaceError, /503/);
+    assert.match(s.context.offlineApp.workspaceStatus, /paused/);
     s.context.navigator.onLine = false; await s.api.start(); assert.equal(s.requests.length, 1);
 });
 test('prepared contacts retain separate customer and supplier cells for both-type contacts', async () => {

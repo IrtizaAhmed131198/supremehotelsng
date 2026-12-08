@@ -112,6 +112,12 @@ Route::post('/offline/units/sync', [\App\Http\Controllers\OfflineUnitsController
     ->middleware(['auth', 'SetSessionData', 'throttle:120,1']);
 Route::post('/offline/categories/sync', [\App\Http\Controllers\OfflineCategoriesController::class, 'synchronize'])
     ->middleware(['auth', 'SetSessionData', 'throttle:120,1']);
+Route::post('/offline/departments/sync', [\App\Http\Controllers\OfflineDepartmentsController::class, 'synchronize'])
+    ->middleware(['auth', 'SetSessionData', 'throttle:120,1']);
+Route::post('/offline/designations/sync', [\App\Http\Controllers\OfflineDesignationsController::class, 'synchronize'])
+    ->middleware(['auth', 'SetSessionData', 'throttle:120,1']);
+Route::post('/offline/hrm-sales-targets/sync', [\App\Http\Controllers\OfflineHrmSalesTargetsController::class, 'synchronize'])
+    ->middleware(['auth', 'SetSessionData', 'throttle:120,1']);
 Route::post('/offline/brands/sync', [\App\Http\Controllers\OfflineBrandsController::class, 'synchronize'])
     ->middleware(['auth', 'SetSessionData', 'throttle:120,1']);
 Route::post('/offline/warranties/sync', [\App\Http\Controllers\OfflineWarrantiesController::class, 'synchronize'])
