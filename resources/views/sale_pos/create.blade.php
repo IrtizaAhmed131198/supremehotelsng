@@ -183,7 +183,7 @@
 @stop
 @section('javascript')
     <script src="{{ asset('js/pos.js?v=' . $asset_v) }}"></script>
-    <script src="{{ asset('js/guest-folio-pos.js?v=1') }}"></script>
+    <script src="{{ asset('js/guest-folio-pos.js?v=2') }}"></script>
 
     <script src="{{ asset('js/printer.js?v=' . $asset_v) }}"></script>
     <script src="{{ asset('js/product.js?v=' . $asset_v) }}"></script>

@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\{Cache, Facade, URL};
 
 class OfflineWorkspace
 {
-    const VERSION = 80;
+    const VERSION = 81;
 
     public static function productForm(\App\Product $product): array
     {

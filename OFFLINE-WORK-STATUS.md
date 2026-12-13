@@ -128,6 +128,14 @@ Operations user permissions, business rules aur prepared local data ke mutabiq a
 
 ## Tests aur Verification
 
+### Guest selector/customer mismatch hardening - 13 December 2026
+
+- Reported screenshot shows empty guest selector, Walk-In Customer and server rejection `The selected customer does not match the guest booking.` This response establishes that submitted booking/customer IDs differed; the exact live request was not inspected.
+- Frontend now clears stay/room hidden fields on ordinary/programmatic selector clearing, unselect, customer switch and native form reset. Native POS reset explicitly resets guest state after browser form defaults. Immediately before final, Credit, draft or quotation serialization, an empty visible selector clears stale IDs; a selected guest must match the customer, and its current selector identity supplies booking/room IDs. Mismatches block save with the cart retained. Server ownership/customer/stay validation remains enforced.
+- Guest script version **2**, workspace **81**, worker shell **88**, matching dashboard asset cache **18** force updated preparation after deployment/reload. Do not clear unsynced browser storage. These code changes have not been deployed to live hosting in this session.
+- **42 focused JavaScript checks passed**, including six guest-state regression cases plus existing POS-row/worker checks. Covers stale hidden IDs on walk-in checkout, valid guest linkage, programmatic clearing, customer switch, mismatch rejection and reset default restoration. Syntax and diff checks passed. Browser/live payload reproduction remains a manual check.
+- Acceptance: online Ctrl+F5 after deployment; a new walk-in sale with empty guest selector must save normally. Select guest/room and verify customer changes to that guest before Credit. Reset/cancel or switch customer back to Walk-In, then verify guest selector and link clear and the next sale has no guest stay attached. Already guest-linked existing orders must retain their original stay/customer.
+
 ### Receipt product-image admin control - 13 December 2026
 
 - Existing **Settings -> Invoice Settings -> Invoice Layouts -> Edit -> Show product image** checkbox is the per-layout control. Create/Edit now include help text explaining receipt/PDF image visibility; logo remains a separate setting.

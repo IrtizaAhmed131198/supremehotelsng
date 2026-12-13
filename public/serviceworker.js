@@ -13,14 +13,14 @@ importScripts(new URL('js/offline-stock-adjustments-data.js', APP_BASE).href);
 importScripts(new URL('js/offline-stock-transfers-data.js', APP_BASE).href);
 importScripts(new URL('js/offline-sales-orders-data.js', APP_BASE).href);
 importScripts(new URL('js/offline-quotations-data.js', APP_BASE).href);
-const CACHE = 'innfusion-shell-v87:' + APP_BASE.pathname;
+const CACHE = 'innfusion-shell-v88:' + APP_BASE.pathname;
 const SHELL = ['js/offline-hrm-sales-targets.js', 'js/offline-designations.js', 'js/offline-departments.js', 'js/offline-expenses-data.js', 'js/offline-expenses.js', 'js/offline-stock-adjustments-data.js', 'js/offline-stock-adjustments.js', 'js/offline-stock-transfers-data.js', 'js/offline-stock-transfers.js', 'js/offline-purchases.js', 'js/offline-discounts.js', 'offline.html', 'css/offline.css', 'js/offline-store.js', 'js/offline-drafts.js', 'js/offline-quotations-data.js', 'js/offline-sales-orders-data.js', 'js/offline-sales-orders.js',
     'js/sync-manager.js', 'js/offline-handler.js', 'js/offline-catalogue.js', 'js/guest-folio-pos.js',
     'js/offline-dashboard.js', 'js/offline-dashboard-policy.js', 'js/offline-dashboard-data.js',
     'js/offline-dashboard-filters.js', 'js/offline-products-data.js', 'js/offline-products.js', 'js/offline-users.js', 'js/offline-variations.js', 'js/offline-price-groups.js', 'js/offline-units.js', 'js/offline-categories.js', 'js/offline-brands.js', 'js/offline-warranties.js', 'js/offline-directory.js', 'js/offline-workspace-render.js', 'js/offline-workspace.js', 'js/offline-inventory-data.js', 'js/offline-inventory.js', 'js/offline-pos-data.js', 'js/offline-pos.js', 'js/offline-pos-actions.js', 'js/offline-account-reports.js', 'js/offline-profit-loss.js'].map(path => new URL(path, APP_BASE).href);
 
 function dashboardCache(active) {
-    return 'innfusion-dashboard-assets-v17:' + APP_BASE.pathname + ':' + encodeURIComponent(active.scope);
+    return 'innfusion-dashboard-assets-v18:' + APP_BASE.pathname + ':' + encodeURIComponent(active.scope);
 }
 
 function productPageKey(value) {

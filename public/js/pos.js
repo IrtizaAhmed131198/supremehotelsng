@@ -526,6 +526,7 @@ $(document).ready(function() {
             return;
         }
 
+        if (window.guestFolioPos && !window.guestFolioPos.prepare()) return false;
         var data = pos_form_obj.serialize();
         data = data + '&status=draft';
         var url = pos_form_obj.attr('action');
@@ -561,6 +562,7 @@ $(document).ready(function() {
             return;
         }
 
+        if (window.guestFolioPos && !window.guestFolioPos.prepare()) return false;
         var data = pos_form_obj.serialize();
         data = data + '&status=quotation';
         var url = pos_form_obj.attr('action');
@@ -816,6 +818,7 @@ $(document).ready(function() {
             }
 
             if (cnf) {
+                if (window.guestFolioPos && !window.guestFolioPos.prepare()) return false;
                 disable_pos_form_actions();
 
                 var data = $(form).serialize();
@@ -2153,6 +2156,7 @@ function reset_pos_form(){
 	if(sell_form[0]){
 		sell_form[0].reset();
 	}
+	if (window.guestFolioPos) window.guestFolioPos.reset();
 	set_default_customer();
 	set_location();
 
