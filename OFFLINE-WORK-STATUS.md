@@ -128,6 +128,13 @@ Operations user permissions, business rules aur prepared local data ke mutabiq a
 
 ## Tests aur Verification
 
+### Receipt product-image admin control - 13 December 2026
+
+- Existing **Settings -> Invoice Settings -> Invoice Layouts -> Edit -> Show product image** checkbox is the per-layout control. Create/Edit now include help text explaining receipt/PDF image visibility; logo remains a separate setting.
+- Shared receipt-line builder previously populated product image URL and local PDF image path even when `show_image` was disabled. Both are now null when disabled; enabled product/variation image handling is retained. Receipt templates and quotation PDF consume these same fields.
+- Test: uncheck and save the layout actually assigned to the sale/location, then freshly open/reprint a receipt. Item photos should disappear; names, quantities and amounts remain. Re-enable/save and freshly reprint to restore photos. Existing downloaded PDFs do not change. No migration or database setting change is needed; this code update has not been deployed to live hosting.
+- `ReceiptProductImagesTest`: **2 tests / 20 assertions passed**, isolated SQLite and a temporary image removed after each test. Covers disabled numeric/string/null settings, enabled product/variation images, local PDF path suppression and unchanged item/quantity/line total. PHP syntax and diff checks passed.
+
 ### Guest stay / POS combined billing - 13 December 2026
 
 Implementation local working tree aur local database par ready hai; live hosting par deploy nahi hua. Targeted migration `2026_12_13_000001_add_guest_folio_links` local `127.0.0.1 / supremehotelsng` database mein applied hai. Is migration ne nullable stay/room links aur idempotent settlement receipt table add ki; existing stock, bookings, sales aur payments migrate/reassign nahi kiye.

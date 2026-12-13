@@ -737,6 +737,7 @@
               <label>
                 {!! Form::checkbox('show_image', 1, false, ['class' => 'input-icheck']); !!} @lang('lang_v1.show_product_image')</label>
               </div>
+              <p class="help-block">@lang('invoice.product_images_help')</p>
           </div>
         </div>
 

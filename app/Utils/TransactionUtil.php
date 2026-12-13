@@ -2222,8 +2222,8 @@ class TransactionUtil extends Util
                 'line_total_exc_tax_uf' => $line->unit_price * $line->quantity,
                 'variation_id' => $variation->id,
                 'sub_sku' => !empty($variation->sub_sku) ? $variation->sub_sku : $product->sku,
-                'image' => !empty($product->image) ? asset('uploads/img/' . $product->image) : null,
-                'image_path' => !empty($product->image) && file_exists(public_path('uploads/img/' . $product->image)) ? public_path('uploads/img/' . $product->image) : null,
+                'image' => !empty($il->show_image) && !empty($product->image) ? asset('uploads/img/' . $product->image) : null,
+                'image_path' => !empty($il->show_image) && !empty($product->image) && file_exists(public_path('uploads/img/' . $product->image)) ? public_path('uploads/img/' . $product->image) : null,
             ];
 
             $temp = [];

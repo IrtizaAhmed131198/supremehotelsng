@@ -1,5 +1,5 @@
 @if(\Illuminate\Support\Facades\Route::has('hms.guest-stays') && \App\Services\GuestFolio::installed() && app(\App\Utils\ModuleUtil::class)->hasThePermissionInSubscription(session('user.business_id'), 'hms_module'))
-<div class="row"><div class="col-md-12 form-group" id="pos_guest_account"
+<div class="row"><div class="col-md-6 form-group" id="pos_guest_account"
     data-search-url="{{ route('hms.guest-stays') }}" data-customer-url="{{ action([\App\Http\Controllers\ContactController::class, 'getCustomers']) }}">
     <label for="guest_stay_selector">In-house guest / room <small>(optional)</small></label>
     <select id="guest_stay_selector" class="form-control" style="width:100%">
