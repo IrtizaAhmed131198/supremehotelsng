@@ -1,6 +1,6 @@
 # Offline Work — Scope aur Current Status
 
-Last reviewed: 3 December 2026
+Last reviewed: 13 December 2026
 Project: `supremehotelsng`
 
 ## Maqsad
@@ -102,6 +102,29 @@ Operations user permissions, business rules aur prepared local data ke mutabiq a
 - POS sync original open register, sale version, allowed edit period aur returns jaise server checks se ruk sakti hai.
 - Conflict entries automatic sync mein skip hoti hain; unka result review aur resolution zaroori hai.
 - Local stock, totals aur records last prepared snapshot par depend karte hain; latest server values reconnect ke baad confirm hoti hain.
+
+### Live POS stock-mapping report - 12 December 2026
+
+- User-reported operation `fc9f89ca-09c4-42cb-806b-641baeb0bd35`, product **Double Black**, SKU **0057**, returned `accepted: false`, `errorCode: stock_mapping`, remaining unmapped quantity **2**. Screenshot mein local sales pending synchronization hain; local save server acceptance nahi hai.
+- Code trace: `OfflinePos::synchronize()` native POS engine run karta hai; `TransactionUtil::mapPurchaseSell()` selected business/location/product/variation ki received purchase, opening-stock, purchase-transfer aur production-purchase lines allocate karta hai. Available quantity se sold, adjusted, returned aur manufacturing-used quantities deduct hoti hain. Selected lot aur enabled expiry cutoff bhi eligible lines restrict kar sakte hain.
+- Error ka matlab eligible purchase allocation sale ke liye kam hai. Displayed/local `qty_available` positive hone se purchase allocation sufficient prove nahi hoti. Message ka **Quantity: 2** allocation ke baad remaining shortage hai; zaroori nahi ke original cart quantity bhi 2 ho. **OR available stock has expired** expiry-stop setting enabled hone par append hota hai; actual expired stock ka proof nahi hai.
+- `OfflinePosController` is exception ko HTTP 409 mein return karta hai; surrounding database transaction rollback hoti hai aur browser entry retain hoti hai. Yeh network failure ka response nahi hai. Same allocation engine online final POS sales mein bhi use hota hai.
+- Live repair se pehle queued form ka exact `location_id`, product/variation, base-unit quantity aur selected `lot_no_line_id` inspect karein. Usi business/location par `variation_location_details.qty_available` ko eligible received `purchase_lines` ke remaining quantities, allocation counters, transaction status aur expiry dates ke saath read-only compare karein. Physical stock aur existing sale mappings reconcile karke native purchase/opening-stock workflow mein verified correction karein; sirf displayed quantity badhana allocation repair nahi karta.
+- Repair ke baad original saved operation ko explicitly retry karein. Browser storage clear na karein aur wahi sale dobara create na karein. Overselling enable karke ya stock checks bypass karke is report ko fix nahi kiya gaya.
+- Is investigation mein repository code aur supplied live response/screenshot inspect hue hain. SKU `0057` ke live database rows, physical quantity aur exact affected location verify nahi hue; pehle documented SKU `0117`/location `20` findings is product ke liye evidence nahi hain. Production inventory ya code behavior change nahi hua; documentation-only update ke liye tests run nahi kiye gaye.
+
+13 December follow-up: user-provided phpMyAdmin query screenshots ab business `1`, product/variation `57`, SKU `0057` ka database mismatch establish karti hain. Upar live rows unverified wali limitation in supplied results ke liye supersede hoti hai; direct live access aur physical-stock verification ab bhi nahi hui.
+
+| Location ID | Displayed stock | Received opening-stock line | Opening quantity | Sold quantity | Remaining allocation |
+| --- | --- | --- | --- | --- | --- |
+| 20 | 100 | 217 (transaction 226) | 0 | 0 | 0 |
+| 21 | 1 | 218 (transaction 227) | 19 | 18 | 1 |
+| 22 | 100 | 219 (transaction 228) | 0 | 0 | 0 |
+| 23 | 11 | 220 (transaction 229) | 15 | 4 | 11 |
+| 24 | 100 | 221 (transaction 230) | 0 | 0 | 0 |
+
+- Supplied purchase query mein sirf yeh five received opening-stock rows hain; sab ki expiry NULL aur adjustment/return/manufacturing counters zero hain. Locations 20/22/24 ka displayed 100 purchase allocation se backed nahi hai; 21/23 ke balances match karte hain. Supplied rows expiry ko is discrepancy ki wajah support nahi kartin.
+- Queue ke actual `location_id` ko confirm karein. Location 20 ki sale ho to zero received allocation 2-unit mapping failure explain karti hai. Verified physical/book stock aur existing mappings inspect karne ke baad opening-stock workflow se reconcile karein; displayed 100 ko bina verification purchase quantity mein copy na karein. Original mismatch kis import/manual edit/process se bana, screenshots se establish nahi hota. Koi production correction apply nahi hui.
 
 ## Tests aur Verification
 
