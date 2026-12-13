@@ -19,6 +19,9 @@
                 ]) !!}
 
                 <input type="hidden" name="total_booking_amount" id="total_booking_amount">
+                @if(\App\Services\GuestFolio::installed())
+                    <input type="hidden" name="guest_account_version" value="{{ app(\App\Services\GuestFolio::class)->summary($transaction)['version'] }}">
+                @endif
                 <input type="hidden" name="total_discount" id="total_discount">
                 <input type="hidden" name="coupon_id" id="coupon_id">
                 <input type="hidden" name="discount_type" id="discount_type">

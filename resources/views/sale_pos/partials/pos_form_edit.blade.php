@@ -1,3 +1,4 @@
+@include('sale_pos.partials.guest_account')
 <div class="row">
 	<div class="col-md-12">
 		<p><strong>@lang('sale.invoice_no'):</strong> {{$transaction->invoice_no}}</p>

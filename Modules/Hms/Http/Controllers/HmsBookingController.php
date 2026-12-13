@@ -122,9 +122,10 @@ class HmsBookingController extends Controller
                     ->whereRaw("IF(transactions.pay_term_type='days', DATE_ADD(transactions.transaction_date, INTERVAL transactions.pay_term_number DAY) < CURDATE(), DATE_ADD(transactions.transaction_date, INTERVAL transactions.pay_term_number MONTH) < CURDATE())");
             }
 
+            $guestFolioInstalled = \App\Services\GuestFolio::installed();
             return Datatables::of($booking)
                 ->editColumn('created_at', '{{ @format_datetime($created_at) }}')
-                ->addColumn('action', function ($row) use ($business_id) {
+                ->addColumn('action', function ($row) use ($business_id, $guestFolioInstalled) {
                     $html = '';
 
                     // Delete booking — superadmin only, or admin if superadmin module not installed
@@ -150,6 +151,10 @@ class HmsBookingController extends Controller
                 style="margin:4px">'
                             . __('hms::lang.edit_booking')
                             . '</a>';
+                    }
+
+                    if ($guestFolioInstalled) {
+                        $html .= '<a class="tw-dw-btn tw-dw-btn-accent tw-dw-btn-outline tw-dw-btn-xs" style="margin:4px" href="' . route('hms.guest-folio.show', $row->id) . '">Guest account / POS orders</a>';
                     }
 
                     // Receipt generate
@@ -716,8 +721,18 @@ class HmsBookingController extends Controller
 
             $business_id = request()->session()->get('user.business_id');
 
-            // store in transsaction
-            $transaction = HmsTransactionClass::findOrFail($id);
+            // Share the stay lock with POS orders and Front Desk settlement.
+            Business::whereKey($business_id)->lockForUpdate()->firstOrFail();
+            $transaction = HmsTransactionClass::where('business_id', $business_id)->lockForUpdate()->findOrFail($id);
+            if (\App\Services\GuestFolio::installed()) {
+                $folio = app(\App\Services\GuestFolio::class)->summary($transaction, true);
+                if (!$request->filled('guest_account_version') || !hash_equals($folio['version'], $request->input('guest_account_version'))) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['guest_account' => 'This booking or its guest payments changed. Reload before editing.']);
+                }
+                if (count($folio['rows']) > 1 && ((int) $transaction->contact_id !== (int) $request->contact_id || $request->status !== 'confirmed' || $transaction->check_out)) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['guest_account' => 'A stay with POS orders must keep its guest and confirmed status. Checked-out guest bills cannot be edited.']);
+                }
+            }
 
             // Force 'confirmed' on edit if arrival date is today
             $status = $request->status;
@@ -836,19 +851,29 @@ class HmsBookingController extends Controller
         }
 
         try {
+            DB::beginTransaction();
             $transaction = Transaction::where('business_id', $business_id)
                 ->where('type', 'hms_booking')
+                ->lockForUpdate()
                 ->findOrFail($id);
 
             if ($transaction->status === 'cancelled') {
+                DB::rollBack();
                 return response()->json(['success' => 0, 'msg' => __('hms::lang.already_cancelled')]);
+            }
+
+            if (app(\App\Services\GuestFolio::class)->hasOrders($transaction)) {
+                DB::rollBack();
+                return response()->json(['success' => 0, 'msg' => 'This booking has POS orders. Resolve the guest account before cancelling the stay.']);
             }
 
             $transaction->status = 'cancelled';
             $transaction->save();
+            DB::commit();
 
             return response()->json(['success' => 1, 'msg' => __('hms::lang.booking_cancelled_successfully')]);
         } catch (\Exception $e) {
+            DB::rollBack();
             \Log::emergency('File:' . $e->getFile() . ' Line:' . $e->getLine() . ' Message:' . $e->getMessage());
             return response()->json(['success' => 0, 'msg' => __('messages.something_went_wrong')]);
         }
@@ -873,7 +898,13 @@ class HmsBookingController extends Controller
         try {
             $transaction = Transaction::where('business_id', $business_id)
                 ->where('type', 'hms_booking')
+                ->lockForUpdate()
                 ->findOrFail($id);
+
+            if (app(\App\Services\GuestFolio::class)->hasOrders($transaction)) {
+                DB::rollBack();
+                return response()->json(['success' => 0, 'msg' => 'This booking has POS orders and cannot be deleted. Keep the stay for its guest billing history.']);
+            }
 
             // Delete related records
             HmsBookingLine::where('transaction_id', $id)->delete();
@@ -1249,7 +1280,16 @@ class HmsBookingController extends Controller
         $extras = HmsExtra::where('business_id', $business_id)->get();
         $payment_types = $this->transactionUtil->payment_types(null, true, $business_id);
 
-        return view('hms::bookings.check_in_out', compact('extras', 'transaction', 'extras_id', 'booking_rooms', 'payment_types'));
+        $folio = null;
+        $accounts = [];
+        if (\App\Services\GuestFolio::installed() && $transaction->check_in) {
+            $folios = app(\App\Services\GuestFolio::class);
+            $folios->authorize(request()->user());
+            $folio = $folios->summary($transaction);
+            $payment_types = $folios->methods($folio);
+            $accounts = $this->moduleUtil->accountsDropdown($business_id, true, false, true);
+        }
+        return view('hms::bookings.check_in_out', compact('extras', 'transaction', 'extras_id', 'booking_rooms', 'payment_types', 'folio', 'accounts'));
     }
 
     public function get_extend_stay($id)
@@ -1568,7 +1608,24 @@ class HmsBookingController extends Controller
         }
 
         $transaction = Transaction::where('business_id', $business_id)
+            ->where('type', 'hms_booking')
             ->findOrFail($id);
+
+        if ($transaction->check_in && \App\Services\GuestFolio::installed()) {
+            $validated = $request->validate(['operation_id' => 'required|uuid', 'version' => 'required|string|size:64',
+                'payment_amount' => 'required|numeric|min:0|max:999999999', 'payment_method' => 'nullable|string|max:30',
+                'account_id' => 'nullable|integer|min:1', 'in_out_date_time' => 'required|string']);
+            try {
+                $result = app(\App\Services\GuestFolio::class)->settle($request->user(), (int) $id,
+                    ['operation_id' => $validated['operation_id'], 'version' => $validated['version'], 'amount' => $validated['payment_amount'],
+                        'method' => $validated['payment_method'] ?? 'cash', 'account_id' => $validated['account_id'] ?? null],
+                    $this->commonUtil->uf_date($validated['in_out_date_time'], true));
+                return $request->expectsJson() ? $result : redirect()->route('hms.bookings.index')->with('status', $result);
+            } catch (\Illuminate\Validation\ValidationException $e) {
+                $result = ['success' => false, 'msg' => $e->validator->errors()->first()];
+                return $request->expectsJson() ? $result : redirect()->route('hms.bookings.index')->with('status', $result);
+            }
+        }
 
         try {
             if (!empty($request->in_out_date_time)) {

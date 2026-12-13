@@ -128,6 +128,55 @@ Operations user permissions, business rules aur prepared local data ke mutabiq a
 
 ## Tests aur Verification
 
+### Guest stay / POS combined billing - 13 December 2026
+
+Implementation local working tree aur local database par ready hai; live hosting par deploy nahi hua. Targeted migration `2026_12_13_000001_add_guest_folio_links` local `127.0.0.1 / supremehotelsng` database mein applied hai. Is migration ne nullable stay/room links aur idempotent settlement receipt table add ki; existing stock, bookings, sales aur payments migrate/reassign nahi kiye.
+
+Implemented flow:
+
+- POS Create/Edit mein **In-house guest / room** search checked-in, confirmed, non-checked-out stays ko guest name, room number aur booking reference se find karti hai. Selecting a stay native customer select karta hai. Specific booking ID aur assigned room ID/room-number snapshot order par save hote hain; room reuse ya later room change purani charges ko doosre guest/stay mein move nahi karta. Existing linked order ka stay reassign nahi hota. Changing customer clears the selection and server customer/stay mismatch reject karta hai.
+- Native Credit action unpaid order banata hai; normal POS payment paid/partial order banati hai. Dono guest bill mein appear hote hain. Charges booking mein copy nahi hotin, isliye revenue/invoice totals double nahi hote.
+- Bookings list mein **Guest account / POS orders** aur POS mein **View guest bill / take payment** link hai. Account page current stay ki accommodation/booking extras aur finalized, non-suspended POS sales ke department, room snapshot, item quantities, amounts, payments aur outstanding balances dikhata hai. Paid rows explicitly labelled hain. Guest stays ka customer account shared hone ke bawajood unrelated/historical sales automatically attach nahi hotin.
+- Guest account se partial/full payment aur native checkout se complete outstanding settlement supported hain. Append-only standard `TransactionPayment` records, payment references, `TransactionPaymentAdded` accounting events aur native payment-status update use hote hain. Existing paid rows dobara charge nahi hotin. Collection native Add Payment ke ledger path ki tarah hai; separate new POS cash-register sale posting is settlement action ka hissa nahi hai.
+- Server business/stay locks, current bill fingerprint, payment UUID/fingerprint receipt, method/account validation aur business ownership apply karta hai. Same accepted request replay duplicate payment/checkout nahi banata. Changed bill par reload required hai. Native Add Payment same lock/current due check use karta hai. Guest POS edits aur booking edits stale payment data overwrite nahi kar sakte. Existing checkout is now checked server-side for full payment; normal form submission bookings list par redirect karti hai.
+- Draft/suspended guest orders checkout block karte hain. Returns charges reduce karti hain; unresolved refunds/overpayments settle karne se pehle resolve karne hain. Booking with linked POS orders cancel/delete nahi hoti; checked-out guest order deletion blocked hai. Standard authorized return/refund workflow retained hai.
+- Permissions: HMS subscription/module access; guest payment ke liye `hms.add_booking_payment`, POS dues collect karne ke liye `sell.payments`, checkout ke liye `hms.edit_booking`. First acceptance test admin se karein; phir Front Desk/cashier roles verify karein.
+
+Online/offline boundary:
+
+- New guest search aur combined bill payment/checkout online hain. Guest select karne ke baad offline saved POS payload stay/room IDs retain karta hai; reconnect par same native linking checks run hoti hain. Stay already checked out ho to sync rejects and queue retained rehti hai. Full offline guest directory / offline hotel checkout is change ka scope nahi hai.
+- Checkout sirf server-confirmed transactions dekh sakta hai. All tills/devices ki pending offline sales pehle synchronize karein. Guest billing stock-mapping errors bypass nahi karti; SKU `0057` ka separately documented inventory mismatch ab bhi reconcile karna hai.
+- Workspace version **80**, service-worker shell **87**, matching dashboard asset caches **17** hain. New guest JS worker assets mein included hai. Online Ctrl+F5 aur fresh preparation karein; unsynced browser data clear na karein.
+
+Local manual acceptance steps:
+
+1. Online admin login karein, POS aur Bookings pages Ctrl+F5 karein. Test services stock-disabled ya verified available stock wale use karein.
+2. New test customer/guest ka confirmed booking banayein, e.g. **Test Guest / Room 205 / accommodation 80,000**, aur Check In karein. Customer ko Walk-In mein merge na karein; har guest ki separate identity honi chahiye.
+3. POS mein **In-house guest / room** se Test Guest search/select karein. Room 205 aur customer confirm karke **12,000** ka bar order **Credit** par save karein. Same stay par **5,000** laundry order Credit save karein. Department actual sale location ke naam se show hota hai.
+4. Same stay par **18,500** restaurant order normal POS **Cash/Pay** se fully paid save karein. Is order ko Credit par save na karein.
+5. Bookings mein guest find karke **Guest account / POS orders** kholein. Expected: accommodation + three orders **115,500**, already paid **18,500**, outstanding **97,000**. Restaurant row Paid ho; room/stay IDs doosre guest se mix na hon.
+6. Guest account se **10,000** partial payment save karein. Expected outstanding **87,000**. POS ke View guest bill link aur Front Desk par reload karke same balance verify karein. Ek purana tab payment ke liye use karein to changed-bill/reload rejection expected hai.
+7. Booking **Check Out** kholein. Combined order table aur outstanding **87,000** aana chahiye. Full amount/method/account select karke confirm karein. Expected: guest checked out, outstanding zero, pehle paid restaurant bill double charge na ho. New POS guest search mein closed stay nahi aani chahiye.
+8. Same guest ko later nayi booking ya same room ko kisi doosre guest ko assign karke verify karein: purane orders purani stay mein rahen. Cashier/Front Desk role permissions aur actual accounting reports bhi acceptance mein verify karein.
+
+Verification record:
+
+- **51 backend tests / 318 assertions passed**: GuestFolio + existing OfflinePos suite, isolated SQLite. Covers sums, payment preservation/partial allocation, UUID replay, native checkout endpoint replay, stale bills/order payments, rollback on second accounting event failure, business/guest/room scope, role denial, returns, pending orders, cancellation/deletion protection, native Add Payment balance guard and offline POS link/closed-stay rejection. Accounting event listeners are isolated/faked; production accounting integration is a manual acceptance step.
+- **70 focused JavaScript tests passed**: POS, POS rows and worker regressions. Existing POS endpoint tests now bypass SetSessionData currency refresh because their session/currency is explicitly seeded; this does not bypass endpoint permissions or business validation.
+- Read-only native fixture `tests/fixtures/guest-folio-browser.php` plus existing POS fixture; isolated Chrome `tests/browser/guest-folio.cjs` passed actual guest/room search selection, native customer linkage, form serialization, customer-switch clearing and real account view showing four charges and **97,000** due after **18,500** paid. Browser transport blocks application writes. Preview: `storage/app/guest-folio-preview.png`.
+- Readiness: `php tests/fixtures/guest-folio-readiness.php` prints database host/name, installed flag and new route availability without credentials or guest data. Current local readiness flags all true.
+- No real guest booking, order, stock or payment was posted by fixture/browser checks. Actual printer, concurrent MySQL sessions, live hosting and physical cashier/front-desk clicks remain acceptance checks.
+
+Live deployment after local acceptance: deploy changed/new PHP, Blade and JS files plus migration, then run only the targeted migration and clear compiled routes/views:
+
+```sh
+php artisan migrate --path=database/migrations/2026_12_13_000001_add_guest_folio_links.php --force
+php artisan route:clear
+php artisan view:clear
+```
+
+Files: `app/Services/GuestFolio.php`, `Modules/Hms/Http/Controllers/GuestFolioController.php`, HMS booking controller/routes/views, POS controller/create/edit/guest partial, `public/js/guest-folio-pos.js`, native payment controller, offline POS/workspace/worker and focused tests/fixtures.
+
 Repository mein backend tests `tests/Feature/Offline*Test.php` aur JavaScript tests `tests/offline/*.cjs` mein maujood hain.
 
 Suggested commands, project dependencies aur test environment ready hone par:

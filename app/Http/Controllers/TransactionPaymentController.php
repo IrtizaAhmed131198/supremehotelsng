@@ -102,6 +102,8 @@ class TransactionPaymentController extends Controller
 
                 DB::beginTransaction();
 
+                app(\App\Services\GuestFolio::class)->guardPayment($request->user(), $transaction, (float) $inputs['amount']);
+
                 $ref_count = $this->transactionUtil->setAndGetReferenceCount($prefix_type);
                 //Generate reference number
                 $inputs['payment_ref_no'] = $this->transactionUtil->generateReferenceNumber($prefix_type, $ref_count);
@@ -145,6 +147,8 @@ class TransactionPaymentController extends Controller
         } catch (\Exception $e) {
             DB::rollBack();
             $msg = __('messages.something_went_wrong');
+
+            if ($e instanceof \Illuminate\Validation\ValidationException) $msg = $e->validator->errors()->first();
 
             if (get_class($e) == \App\Exceptions\AdvanceBalanceNotAvailable::class) {
                 $msg = $e->getMessage();

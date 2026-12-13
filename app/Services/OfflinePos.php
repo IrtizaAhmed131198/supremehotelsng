@@ -159,6 +159,8 @@ class OfflinePos
                 abort_unless($this->transactions->canBeEdited($sale->id, session('business.transaction_edit_days')), 409, 'The allowed sale-edit period has expired.');
             }
             $form = $action === 'delete' ? [] : $this->validateForm($actor, $input['form'] ?? [], $sale);
+            // The offline version check above is authoritative, including payments added from Front Desk.
+            if ($sale?->hms_booking_id && $action !== 'delete') $form['guest_sale_version'] = self::record($sale)['version'];
             if ($action === 'create' && !empty($register->location_id)) abort_unless((int) $register->location_id === (int) $form['location_id'], 409, 'Select the original register location.');
             $original = request(); $nested = Request::create($original->root().'/pos'.($sale ? '/'.$sale->id : ''), $action === 'delete' ? 'DELETE' : 'POST', $form, $original->cookies->all(), [], $original->server->all());
             $nested->setLaravelSession($original->session()); $nested->setUserResolver(fn () => $actor); $nested->headers->set('Content-Type', 'application/x-www-form-urlencoded'); $nested->headers->set('X-Requested-With', 'XMLHttpRequest'); $nested->attributes->set('offline_pos_sync', true);

@@ -491,7 +491,9 @@ class SellPosController extends Controller
                 // upload document
                 $input['document'] = $this->transactionUtil->uploadFile($request, 'sell_document', 'documents');
 
+                $guestLink = app(\App\Services\GuestFolio::class)->link($request->user(), $input);
                 $transaction = $this->transactionUtil->createSellTransaction($business_id, $input, $invoice_total, $user_id);
+                if ($guestLink) { $transaction->fill($guestLink); $transaction->save(); }
                 if ($request->attributes->get('offline_pos_sync')) $request->attributes->set('offline_pos_transaction_id', $transaction->id);
 
                 // Upload Shipping documents
@@ -668,6 +670,7 @@ class SellPosController extends Controller
             if ($request->attributes->get('offline_pos_sync')) throw $e;
             \Log::emergency('File:' . $e->getFile() . 'Line:' . $e->getLine() . 'Message:' . $e->getMessage());
             $msg = trans('messages.something_went_wrong');
+            if ($e instanceof \Illuminate\Validation\ValidationException) $msg = $e->validator->errors()->first();
 
             if (get_class($e) == \App\Exceptions\PurchaseSellMismatch::class) {
                 $msg = $e->getMessage();
@@ -1339,7 +1342,9 @@ class SellPosController extends Controller
                     \Log::warning('Failed to track existing sell lines: ' . $e->getMessage());
                 }
 
+                $guestLink = app(\App\Services\GuestFolio::class)->link($request->user(), $input, Transaction::where('business_id', $business_id)->findOrFail($id));
                 $transaction = $this->transactionUtil->updateSellTransaction($id, $business_id, $input, $invoice_total, $user_id);
+                if ($guestLink) { $transaction->fill($guestLink); $transaction->save(); }
 
                 // update service staff timer
                 if (!$is_direct_sale && $transaction->status == 'final') {
@@ -1552,7 +1557,7 @@ class SellPosController extends Controller
             if ($request->attributes->get('offline_pos_sync')) throw $e;
             $output = [
                 'success' => 0,
-                'msg' => __('messages.something_went_wrong'),
+                'msg' => $e instanceof \Illuminate\Validation\ValidationException ? $e->validator->errors()->first() : __('messages.something_went_wrong'),
             ];
         }
 
@@ -1642,6 +1647,8 @@ class SellPosController extends Controller
                 // Begin transaction
                 DB::beginTransaction();
 
+                $guestSale = Transaction::where('business_id', $business_id)->findOrFail($id);
+                app(\App\Services\GuestFolio::class)->guardOrderDeletion(request()->user(), $guestSale);
                 $output = $this->transactionUtil->deleteSale($business_id, $id);
 
                 DB::commit();

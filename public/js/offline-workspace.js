@@ -28,7 +28,7 @@
         } finally { clearTimeout(timer); }
     }
     async function assets(bundle, owner, deadline) {
-        const cache = await caches.open('innfusion-dashboard-assets-v16:' + new URL(base).pathname + ':' + encodeURIComponent(owner.scope)), urls = new Set();
+        const cache = await caches.open('innfusion-dashboard-assets-v17:' + new URL(base).pathname + ':' + encodeURIComponent(owner.scope)), urls = new Set();
         for (const html of [...Object.values(bundle.pages), ...Object.values(bundle.pos?.modals || {}), ...(bundle.expenses?.edit ? [bundle.expenses.edit] : [])]) {
             if (/\bid=["']email_body["']/.test(html)) for (const path of ['js/skins/ui/oxide/skin.min.css', 'js/skins/ui/oxide/content.min.css', 'js/skins/content/default/content.min.css', 'js/icons/default/icons.min.js']) urls.add(new URL(path, base).href);
             const doc = new DOMParser().parseFromString(html, 'text/html');

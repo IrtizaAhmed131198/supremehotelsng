@@ -144,6 +144,7 @@
 <script type="application/json" id="offline_quotation_record">@json(\App\Services\OfflinePos::record($transaction->fresh()) + ['is_direct_sale' => 0])</script>
 @endif
 	<script src="{{ asset('js/pos.js?v=' . $asset_v) }}"></script>
+    <script src="{{ asset('js/guest-folio-pos.js?v=1') }}"></script>
 	<script src="{{ asset('js/printer.js?v=' . $asset_v) }}"></script>
 	<script src="{{ asset('js/product.js?v=' . $asset_v) }}"></script>
 	<script src="{{ asset('js/opening_stock.js?v=' . $asset_v) }}"></script>

@@ -254,7 +254,16 @@
                 </div>
             </div>
         </div>
+    @if(!empty($folio))
+        <div class="col-md-12"><h4>Complete guest account — booking and POS orders</h4>
+            @include('hms::guest_folio.charges')
+        </div>
+    @endif
     {!! Form::open(['url' => action([\Modules\Hms\Http\Controllers\HmsBookingController::class, 'post_check_in_out'], $transaction->id), 'method' => 'put', 'id' => 'check_in_out' ]) !!}
+    @if(!empty($folio))
+        <input type="hidden" name="operation_id" value="{{ \Illuminate\Support\Str::uuid() }}">
+        <input type="hidden" name="version" value="{{ $folio['version'] }}">
+    @endif
     <div class="col-md-12">
         <div class="col-md-3">
                 @if(empty($transaction->check_in))
@@ -285,7 +294,7 @@
                 <button type="button" class="tw-dw-btn tw-dw-btn-neutral tw-text-white" data-dismiss="modal">@lang('messages.close')</button>
             </div>
         @elseif (!empty($transaction->check_in) && empty($transaction->check_out))
-            @php $due = $transaction->final_total - ($transaction->total_paid ?? 0); @endphp
+            @php $due = !empty($folio) ? $folio['due'] : $transaction->final_total - ($transaction->total_paid ?? 0); @endphp
             @if($due > 0)
                 <div class="alert alert-warning" style="margin-bottom:12px;">
                     <strong>Outstanding Balance: @format_currency($due)</strong>
@@ -299,6 +308,11 @@
                             @endforeach
                         </select>
                     </div>
+                    @if(!empty($folio))
+                    <div class="col-md-4"><label>Payment account</label>
+                        {!! Form::select('account_id', $accounts, null, ['class' => 'form-control', 'placeholder' => 'Select account']) !!}
+                    </div>
+                    @endif
                     <div class="col-md-4">
                         <label>Amount to Pay</label>
                         <input type="number" name="payment_amount" id="checkout_payment_amount"
