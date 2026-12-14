@@ -10,6 +10,63 @@
         connected: false, authorized: false, networkState: 'unknown', check, render
     };
 
+    function makeStatusMovable(badge, header) {
+        const key = 'offline-status-position';
+        let position = null, drag = null;
+        try {
+            const saved = JSON.parse(sessionStorage.getItem(key));
+            if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)) position = saved;
+        } catch (error) { /* Storage disabled or old position invalid. */ }
+        function place(x, y) {
+            const rect = badge.getBoundingClientRect();
+            if (!rect.width || !rect.height) return;
+            const maxX = Math.max(0, window.innerWidth - rect.width - 8);
+            const maxY = Math.max(0, window.innerHeight - rect.height - 8);
+            position = {x: Math.max(Math.min(8, maxX), Math.min(x, maxX)), y: Math.max(Math.min(8, maxY), Math.min(y, maxY))};
+            Object.assign(badge.style, {left: position.x + 'px', top: position.y + 'px', right: 'auto', bottom: 'auto'});
+        }
+        function save() {
+            if (position) try { sessionStorage.setItem(key, JSON.stringify(position)); } catch (error) { /* Storage disabled. */ }
+        }
+        function constrain() { if (position) place(position.x, position.y); }
+        header.tabIndex = 0;
+        header.title = 'Drag to move. When focused, use arrow keys to move.';
+        header.setAttribute('aria-label', 'Move offline status: drag or use arrow keys');
+        header.addEventListener('pointerdown', event => {
+            if (event.button !== 0 || event.isPrimary === false || event.target.closest('button, a, input, select, textarea')) return;
+            const rect = badge.getBoundingClientRect();
+            drag = {id: event.pointerId, x: event.clientX, y: event.clientY, left: rect.left, top: rect.top};
+            header.setPointerCapture(event.pointerId);
+            badge.classList.add('is-dragging');
+            event.preventDefault();
+        });
+        header.addEventListener('pointermove', event => {
+            if (!drag || drag.id !== event.pointerId) return;
+            place(drag.left + event.clientX - drag.x, drag.top + event.clientY - drag.y);
+            event.preventDefault();
+        });
+        function finish(event) {
+            if (!drag || drag.id !== event.pointerId) return;
+            const id = drag.id; drag = null;
+            badge.classList.remove('is-dragging');
+            if (header.hasPointerCapture(id)) header.releasePointerCapture(id);
+            save();
+        }
+        ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(type => header.addEventListener(type, finish));
+        header.addEventListener('keydown', event => {
+            if (event.target !== header) return;
+            const directions = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]};
+            const direction = directions[event.key];
+            if (!direction) return;
+            const rect = badge.getBoundingClientRect(), step = event.shiftKey ? 40 : 10;
+            place(rect.left + direction[0] * step, rect.top + direction[1] * step);
+            save(); event.preventDefault();
+        });
+        window.addEventListener('resize', constrain);
+        if (window.ResizeObserver) new window.ResizeObserver(constrain).observe(badge);
+        return constrain;
+    }
+
     async function render() {
         let active;
         let queue = [];
@@ -93,6 +150,7 @@
             setMinimized(minimized);
             toggle.addEventListener('click', () => {
                 setMinimized(!details.hidden);
+                badge.repositionOfflineStatus?.();
                 try { sessionStorage.setItem('offline-status-minimized', String(details.hidden)); } catch (error) { /* Storage disabled. */ }
             });
             const text = document.createElement('span');
@@ -117,6 +175,7 @@
             details.append(retry);
             badge.append(header, details);
             document.body.append(badge);
+            badge.repositionOfflineStatus = makeStatusMovable(badge, header);
         }
         if (badge) {
             badge.dataset.state = state;
@@ -125,6 +184,7 @@
                 ? 'Offline access locked' : ({ pending: 'Offline setup pending', preparing: 'Preparing offline access',
                     partial: 'Offline access limited', failed: 'Offline setup needs attention', ready: 'Offline access ready' })[workspaceState];
             document.getElementById('offline-status-text').textContent = message;
+            badge.repositionOfflineStatus?.();
             const retry = document.getElementById('offline-workspace-retry');
             if (retry) {
                 retry.hidden = !app.authorized || workspaceState === 'ready' || workspaceState === 'preparing';

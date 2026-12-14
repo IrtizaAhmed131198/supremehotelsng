@@ -15,7 +15,10 @@
 .offline-page button, .offline-page a { display: inline-block; padding: 9px 14px; margin: 4px 8px 4px 0; border-radius: 6px; border: 1px solid #526779; background: #fff; color: #153d60; font: inherit; cursor: pointer; }
 .offline-status { position: fixed; bottom: 16px; right: 16px; z-index: 10000; max-width: min(380px, 90vw); padding: 12px 16px; background: #fff; color: #172b3a; border: 1px solid #cbd5df; border-radius: 8px; box-shadow: 0 2px 12px #0002; font: 14px/1.5 system-ui, sans-serif; }
 .offline-status a { color: #174f7c; text-decoration: underline; margin-left: 8px; }
-.offline-status-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 6px; font-weight: 600; }
+.offline-status { width: max-content; box-sizing: border-box; max-height: calc(100vh - 16px); overflow-y: auto; }
+.offline-status-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 6px; font-weight: 600; cursor: grab; touch-action: none; user-select: none; }
+.offline-status.is-dragging .offline-status-header { cursor: grabbing; }
+.offline-status-header:focus-visible { outline: 2px solid #174f7c; outline-offset: 2px; }
 .offline-status-toggle { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 28px; height: 28px; padding: 0; border: 1px solid #9aabba; border-radius: 4px; background: #fff; color: #172b3a; font: 20px/1 system-ui, sans-serif; cursor: pointer; }
 .offline-status-toggle:focus-visible { outline: 2px solid #174f7c; outline-offset: 2px; }
 .offline-status.is-minimized { padding: 8px 12px; }

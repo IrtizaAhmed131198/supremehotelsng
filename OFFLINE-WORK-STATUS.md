@@ -1,6 +1,6 @@
 # Offline Work — Scope aur Current Status
 
-Last reviewed: 13 December 2026
+Last reviewed: 14 December 2026
 Project: `supremehotelsng`
 
 ## Maqsad
@@ -127,6 +127,13 @@ Operations user permissions, business rules aur prepared local data ke mutabiq a
 - Queue ke actual `location_id` ko confirm karein. Location 20 ki sale ho to zero received allocation 2-unit mapping failure explain karti hai. Verified physical/book stock aur existing mappings inspect karne ke baad opening-stock workflow se reconcile karein; displayed 100 ko bina verification purchase quantity mein copy na karein. Original mismatch kis import/manual edit/process se bana, screenshots se establish nahi hota. Koi production correction apply nahi hui.
 
 ## Tests aur Verification
+
+### Movable offline status box - 14 December 2026
+
+- Offline status box ka title/header mouse ya touch se drag hota hai. Minimize button, Retry aur workspace link apne actions retain karte hain. Header Tab se focus karke arrow keys se bhi move hota hai (Shift = larger step).
+- Position current browser-tab session mein saved hai aur page reload/navigation par restore hoti hai. Drag, viewport resize, minimize/expand aur changing message height par box screen bounds ke andar rehta hai; small screens par details scroll hoti hain. Offline queue/sync behavior unchanged hai.
+- Worker shell **89** changed UI assets refresh karta hai. Online Ctrl+F5 ke baad header drag karke test karein. Browser storage/unsynced queue clear karne ki zaroorat nahi. Live hosting deployment is session mein nahi hua.
+- **41 focused JavaScript tests passed**: five pointer/position/keyboard regressions plus readiness and worker checks. JavaScript syntax and diff checks passed; physical touch/real browser drag acceptance pending hai.
 
 ### Guest selector/customer mismatch hardening - 13 December 2026
 
