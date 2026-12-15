@@ -13,7 +13,7 @@ importScripts(new URL('js/offline-stock-adjustments-data.js', APP_BASE).href);
 importScripts(new URL('js/offline-stock-transfers-data.js', APP_BASE).href);
 importScripts(new URL('js/offline-sales-orders-data.js', APP_BASE).href);
 importScripts(new URL('js/offline-quotations-data.js', APP_BASE).href);
-const CACHE = 'innfusion-shell-v89:' + APP_BASE.pathname;
+const CACHE = 'innfusion-shell-v90:' + APP_BASE.pathname;
 const SHELL = ['js/offline-hrm-sales-targets.js', 'js/offline-designations.js', 'js/offline-departments.js', 'js/offline-expenses-data.js', 'js/offline-expenses.js', 'js/offline-stock-adjustments-data.js', 'js/offline-stock-adjustments.js', 'js/offline-stock-transfers-data.js', 'js/offline-stock-transfers.js', 'js/offline-purchases.js', 'js/offline-discounts.js', 'offline.html', 'css/offline.css', 'js/offline-store.js', 'js/offline-drafts.js', 'js/offline-quotations-data.js', 'js/offline-sales-orders-data.js', 'js/offline-sales-orders.js',
     'js/sync-manager.js', 'js/offline-handler.js', 'js/offline-catalogue.js', 'js/guest-folio-pos.js',
     'js/offline-dashboard.js', 'js/offline-dashboard-policy.js', 'js/offline-dashboard-data.js',
@@ -137,6 +137,9 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
     const request = event.request;
     const url = new URL(request.url);
+    // Room readiness must always come from the server, including older saved room snapshots.
+    const relativePath = url.pathname.startsWith(APP_BASE.pathname) ? url.pathname.slice(APP_BASE.pathname.length) : '';
+    if (relativePath === 'hms/room_status' || relativePath.startsWith('hms/housekeeping')) return;
     if (url.origin !== self.location.origin && !offlineDashboardPolicy.isAsset(url.href, APP_BASE.href)) return;
     // A successful logout locks local access even when it originates outside the app UI.
     if (url.href === new URL('logout', APP_BASE).href) {

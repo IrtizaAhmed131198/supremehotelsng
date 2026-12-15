@@ -89,6 +89,9 @@ class RoomController extends Controller
     {
         $business_id = request()->session()->get('user.business_id');
 
+        abort_unless(auth()->user()->can('superadmin') || $this->moduleUtil->hasThePermissionInSubscription($business_id, 'hms_module'), 403);
+        abort_unless(auth()->user()->permitted_locations($business_id) === 'all', 403, __('hms::lang.hk_location_scope'));
+
         if (!auth()->user()->can('hms.room_status') && !auth()->user()->can('hms.manage_rooms')) {
             abort(403, 'Unauthorized action.');
         }
@@ -108,6 +111,12 @@ class RoomController extends Controller
             ->where('transactions.type', 'hms_booking')
             ->where('transactions.status', 'confirmed')
             ->whereNull('transactions.check_out')
+            ->where(function ($q) {
+                $q->whereNotNull('transactions.check_in')->orWhere(function ($dates) {
+                    $dates->where('transactions.hms_booking_arrival_date_time', '<=', now())
+                        ->where('transactions.hms_booking_departure_date_time', '>', now());
+                });
+            })
             ->select(
                 'transactions.id as transaction_id',
                 'hms_booking_lines.hms_room_id',
@@ -118,8 +127,10 @@ class RoomController extends Controller
                 'transactions.check_in',
                 'transactions.check_out'
             )
+            ->orderByRaw('transactions.check_in IS NULL ASC')
             ->orderBy('transactions.created_at', 'desc')
             ->get()
+            ->unique('hms_room_id')
             ->keyBy('hms_room_id');
 
         /*
@@ -131,6 +142,7 @@ class RoomController extends Controller
             ->with([
                 'roomType.media',
                 'roomType.floor',
+                'housekeepingState',
             ])
             ->get()
             ->map(function ($room) use ($room_bookings) {
@@ -199,7 +211,7 @@ class RoomController extends Controller
                 return $room;
             });
            
-        return view('hms::rooms.room_status', compact('rooms'));
+        return response()->view('hms::rooms.room_status', compact('rooms'))->header('Cache-Control', 'no-store, private');
     }
 
     private function __chartOptions($title)

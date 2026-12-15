@@ -16,7 +16,7 @@
 
     <div style="display:flex; flex-wrap:wrap; margin: 0 -8px;">
         @forelse($rooms as $room)
-        <div style="width:25%; padding: 0 8px 16px 8px; box-sizing:border-box;">
+        <div class="room-col" style="width:25%; padding: 0 8px 16px 8px; box-sizing:border-box;">
 
             {{--
                 CASE 1: Occupied  (checked_in=1, check_out=null) → RED
@@ -111,11 +111,15 @@
                     @endif
                     @else
                     <p style="font-size:12px;color:rgba(255,255,255,0.85);margin:0 0 8px 0;">
-                        Status : <strong style="color:#fff;">Ready for Guest</strong>
+                        @lang('hms::lang.hk_occupancy') : <strong style="color:#fff;">@lang('hms::lang.hk_vacant')</strong>
                     </p>
                     <div style="font-size:19px;font-weight:800;color:#00e5ff;margin-bottom:12px;">—</div>
                     @endif
 
+                    <p>@lang('hms::lang.hk_readiness'): <strong>@lang('hms::lang.hk_'.(optional($room->housekeepingState)->status ?? 'unverified'))</strong></p>
+                    @if(optional($room->housekeepingState)->dnd)<p>@lang('hms::lang.hk_dnd')</p>@endif
+                    @if(app(\Modules\Hms\Services\HousekeepingService::class)->blocked($room->id))<p>@lang('hms::lang.hk_blocked')</p>@endif
+                    @can('hms.housekeeping_view')<p><a class="tw-dw-btn tw-dw-btn-sm tw-bg-white tw-text-indigo-600 tw-border-none tw-rounded-full" href="{{ route('hms.housekeeping.history', $room->id) }}"><i class="fa fa-history" aria-hidden="true"></i> @lang('hms::lang.hk_history')</a></p>@endcan
                     <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
                         <button style="padding:9px 14px;background:{{ $badge_bg }};color:#fff;font-weight:700;font-size:13px;border:none;border-radius:5px;letter-spacing:0.8px;cursor:default;">
                             {{ $status_label }}

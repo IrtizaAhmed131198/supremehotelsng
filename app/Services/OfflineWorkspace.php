@@ -229,7 +229,6 @@ class OfflineWorkspace
                     'hms/dashboard' => [\Modules\Hms\Http\Controllers\HmsController::class, 'index'],
                     'hms/floors' => [\Modules\Hms\Http\Controllers\HmsFloorController::class, 'index'],
                     'hms/rooms' => [\Modules\Hms\Http\Controllers\RoomController::class, 'index'],
-                    'hms/room_status' => [\Modules\Hms\Http\Controllers\RoomController::class, 'room_status'],
                     'hms/room/pricing' => [\Modules\Hms\Http\Controllers\RoomController::class, 'pricing'],
                 ];
                 foreach ($hmsPages as $path => [$controller, $method]) try { $pages[$path] = $this->sanitize($this->read($request, ['path'=>$path,'controller'=>$controller,'params'=>[]], $method)); } catch (\Throwable $e) { report($e); $errors[$path] = 'HMS page could not be prepared.'; }

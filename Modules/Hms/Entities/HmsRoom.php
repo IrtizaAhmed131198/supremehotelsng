@@ -12,6 +12,11 @@ class HmsRoom extends Model
 
     protected $guarded = ['id'];
 
+    public function housekeepingState()
+    {
+        return $this->hasOne(HmsHousekeepingState::class, 'hms_room_id');
+    }
+
     public function type()
     {
         

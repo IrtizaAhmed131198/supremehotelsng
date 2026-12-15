@@ -15,6 +15,9 @@ use Illuminate\Support\Facades\Route;
 
 
 Route::middleware(['web', 'SetSessionData', 'auth', 'language', 'timezone', 'AdminSidebarMenu'])->prefix('hms')->group(function () {
+    Route::get('/housekeeping', [Modules\Hms\Http\Controllers\HousekeepingController::class, 'index'])->name('hms.housekeeping.board');
+    Route::get('/housekeeping/rooms/{room}/history', [Modules\Hms\Http\Controllers\HousekeepingController::class, 'history'])->whereNumber('room')->name('hms.housekeeping.history');
+    Route::post('/housekeeping/rooms/{room}', [Modules\Hms\Http\Controllers\HousekeepingController::class, 'update'])->whereNumber('room')->name('hms.housekeeping.update');
     Route::get('/guest-stays', [Modules\Hms\Http\Controllers\GuestFolioController::class, 'stays'])->name('hms.guest-stays');
     Route::get('/guest-folio/{id}', [Modules\Hms\Http\Controllers\GuestFolioController::class, 'show'])->name('hms.guest-folio.show');
     Route::post('/guest-folio/{id}/pay', [Modules\Hms\Http\Controllers\GuestFolioController::class, 'pay'])->name('hms.guest-folio.pay');

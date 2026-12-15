@@ -23,6 +23,9 @@ class DataController extends Controller
     public function user_permissions()
     {
         return [
+            ['value' => 'hms.housekeeping_view', 'label' => __('hms::lang.hk_view'), 'default' => false],
+            ['value' => 'hms.housekeeping_update', 'label' => __('hms::lang.hk_update'), 'default' => false],
+            ['value' => 'hms.housekeeping_release', 'label' => __('hms::lang.hk_release_permission'), 'default' => false],
             [
                 'value' => 'hms.manage_rooms',
                 'label' => __('hms::lang.manage_rooms'),
@@ -229,7 +232,9 @@ class DataController extends Controller
         if ($is_hms_enabled) {
             Menu::modify('admin-sidebar-menu', function ($menu) {
                 $menu->url(
-                    action([\Modules\Hms\Http\Controllers\HmsController::class, 'index']),
+                    auth()->user()->can('hms.housekeeping_view')
+                        ? route('hms.housekeeping.board')
+                        : action([\Modules\Hms\Http\Controllers\HmsController::class, 'index']),
                     __('hms::lang.hms'),
                     ['icon' => '<svg xmlns="http://www.w3.org/2000/svg" class="tw-size-5 tw-shrink-0" width="24" height="24" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
                         <path stroke="none" d="M0 0h24v24H0z" fill="none"/>

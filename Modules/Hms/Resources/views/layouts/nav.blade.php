@@ -19,6 +19,14 @@
 
             <!-- Collect the nav links, forms, and other content for toggling -->
             <div class="collapse navbar-collapse" id="bs-example-navbar-collapse-1">
+                @can('hms.housekeeping_view')
+                <ul class="nav navbar-nav">
+                    <li class="dropdown {{ request()->segment(2) === 'housekeeping' ? 'active' : '' }}">
+                        <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" aria-haspopup="true" aria-expanded="false">@lang('hms::lang.housekeeping') <span class="caret"></span></a>
+                        <ul class="dropdown-menu"><li><a href="{{ route('hms.housekeeping.board') }}">@lang('hms::lang.hk_board')</a></li></ul>
+                    </li>
+                </ul>
+                @endcan
                 @can('hms.manage_rooms')
                 <ul class="nav navbar-nav">
                     <li @if(request()->segment(1) == 'hms' && request()->segment(2) == 'buildings') class="active" @endif>
