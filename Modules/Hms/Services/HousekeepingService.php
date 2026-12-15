@@ -56,6 +56,12 @@ class HousekeepingService
             $state = $state ?: new HmsHousekeepingState(['business_id' => $businessId, 'hms_room_id' => $roomId, 'status' => 'unverified', 'dnd' => false, 'version' => 0]);
             abort_if($state->version !== (int) $input['version'], 409, __('hms::lang.hk_conflict'));
             $before = [$state->status, $state->dnd];
+            if (in_array($input['action'], ['dirty', 'release'], true)) {
+                $hasTask = \Illuminate\Support\Facades\Schema::hasTable('hms_housekeeping_tasks') &&
+                    \Modules\Hms\Entities\HmsHousekeepingTask::where('business_id', $businessId)->where('hms_room_id', $roomId)
+                        ->whereIn('status', HousekeepingTaskService::OPEN)->exists();
+                abort_if($hasTask || in_array($state->status, ['cleaning', 'awaiting_inspection']), 422, __('hms::lang.hk_task_room_busy'));
+            }
             if ($input['action'] === 'release') {
                 abort_unless(in_array($state->status, ['unverified', 'dirty'], true), 422);
                 abort_if($state->dnd || $this->occupied($businessId, $roomId) || $this->blocked($roomId), 422, __('hms::lang.hk_release_blocked'));

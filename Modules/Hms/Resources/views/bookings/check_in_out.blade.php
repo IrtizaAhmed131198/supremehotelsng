@@ -260,6 +260,16 @@
         </div>
     @endif
     {!! Form::open(['url' => action([\Modules\Hms\Http\Controllers\HmsBookingController::class, 'post_check_in_out'], $transaction->id), 'method' => 'put', 'id' => 'check_in_out' ]) !!}
+    <input type="hidden" name="stay_action" value="{{ empty($transaction->check_in) ? 'checkin' : 'checkout' }}">
+    @if(empty($transaction->check_in))
+        <div class="col-md-12 alert alert-info">@lang('hms::lang.hk_checkin_help')</div>
+        <div class="col-md-12">
+        @foreach($booking_rooms as $bookingRoom)
+            @php($readiness = \Modules\Hms\Entities\HmsHousekeepingState::where('business_id', $transaction->business_id)->where('hms_room_id', $bookingRoom->hms_room_id)->first())
+            <p>{{ $bookingRoom->room_number }}: <span class="label {{ optional($readiness)->status === 'ready' ? 'label-success' : 'label-warning' }}">@lang('hms::lang.hk_'.(optional($readiness)->status ?? 'unverified'))</span></p>
+        @endforeach
+        </div>
+    @endif
     @if(!empty($folio))
         <input type="hidden" name="operation_id" value="{{ \Illuminate\Support\Str::uuid() }}">
         <input type="hidden" name="version" value="{{ $folio['version'] }}">

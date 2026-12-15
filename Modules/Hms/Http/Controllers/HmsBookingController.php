@@ -435,7 +435,7 @@ class HmsBookingController extends Controller
 
             $business_id = request()->session()->get('user.business_id');
 
-            $busines = Business::findOrFail($business_id);
+            $busines = Business::whereKey($business_id)->lockForUpdate()->firstOrFail();
 
             $prefix = json_decode($busines->hms_settings)->prefix ?? null;
 
@@ -480,6 +480,7 @@ class HmsBookingController extends Controller
             $rooms = $request->rooms ?? [];
             $room_lines = [];
             foreach ($rooms as $room) {
+                app(\Modules\Hms\Services\HousekeepingService::class)->rooms($business_id)->where('hms_room_type_id', $room['type_id'])->findOrFail($room['room_id']);
                 $room_lines[] = new HmsBookingLine([
                     'hms_room_id' => $room['room_id'],
                     'hms_room_type_id' => $room['type_id'],
@@ -492,6 +493,10 @@ class HmsBookingController extends Controller
                 $childrens = $childrens + $room['no_of_child'];
             }
             $transaction->hms_booking_lines()->saveMany($room_lines);
+
+            if ($request->input('submit_action') === 'check_in') {
+                app(\Modules\Hms\Services\HousekeepingStayService::class)->guardCheckin($request->user(), $transaction);
+            }
 
             // store in booking room
             $extras = $request->extras ?? [];
@@ -574,7 +579,7 @@ class HmsBookingController extends Controller
 
             $output = [
                 'success' => 0,
-                'msg' => __('messages.something_went_wrong'),
+                'msg' => ($e instanceof \Illuminate\Validation\ValidationException ? $e->validator->errors()->first() : __('messages.something_went_wrong')),
             ];
 
             return back()->with('status', $output)->withInput();
@@ -724,6 +729,15 @@ class HmsBookingController extends Controller
             // Share the stay lock with POS orders and Front Desk settlement.
             Business::whereKey($business_id)->lockForUpdate()->firstOrFail();
             $transaction = HmsTransactionClass::where('business_id', $business_id)->lockForUpdate()->findOrFail($id);
+            if ($transaction->check_out) throw \Illuminate\Validation\ValidationException::withMessages(['rooms' => __('hms::lang.hk_stay_closed')]);
+            $oldRoomIds = HmsBookingLine::where('transaction_id', $id)->pluck('hms_room_id')->map(fn ($id) => (int)$id)->all();
+            $newRoomIds = array_map('intval', array_column($request->rooms ?? [], 'room_id'));
+            if ($transaction->check_in && !$newRoomIds) throw \Illuminate\Validation\ValidationException::withMessages(['rooms' => __('hms::lang.hk_checkin_rooms_invalid')]);
+            app(\Modules\Hms\Services\HousekeepingService::class)->rooms($business_id)->whereIn('id', array_unique(array_merge($oldRoomIds, $newRoomIds)))->orderBy('id')->lockForUpdate()->get();
+            if ($transaction->check_in && $request->status !== 'confirmed') throw \Illuminate\Validation\ValidationException::withMessages(['rooms' => __('hms::lang.hk_stay_closed')]);
+            if ($transaction->check_in && array_diff($newRoomIds, $oldRoomIds)) {
+                app(\Modules\Hms\Services\HousekeepingStayService::class)->guardCheckin($request->user(), $transaction, array_values(array_diff($newRoomIds, $oldRoomIds)));
+            }
             if (\App\Services\GuestFolio::installed()) {
                 $folio = app(\App\Services\GuestFolio::class)->summary($transaction, true);
                 if (!$request->filled('guest_account_version') || !hash_equals($folio['version'], $request->input('guest_account_version'))) {
@@ -764,6 +778,7 @@ class HmsBookingController extends Controller
             $rooms = $request->rooms ?? [];
             $room_lines = [];
             foreach ($rooms as $room) {
+                app(\Modules\Hms\Services\HousekeepingService::class)->rooms($business_id)->where('hms_room_type_id', $room['type_id'])->findOrFail($room['room_id']);
                 $room_lines[] = new HmsBookingLine([
                     'hms_room_id' => $room['room_id'],
                     'hms_room_type_id' => $room['type_id'],
@@ -774,6 +789,10 @@ class HmsBookingController extends Controller
                 ]);
             }
             $transaction->hms_booking_lines()->saveMany($room_lines);
+
+            if ($transaction->check_in && !empty($oldRoomIds)) {
+                app(\Modules\Hms\Services\HousekeepingStayService::class)->release($request->user(), $transaction, array_values(array_diff($oldRoomIds, $newRoomIds)), 'booking-edit:'.$id.':'.(string)\Illuminate\Support\Str::uuid());
+            }
 
             HmsBookingExtra::where('transaction_id', $id)->delete();
             // store in HmsBookingExtra
@@ -828,7 +847,7 @@ class HmsBookingController extends Controller
 
             $output = [
                 'success' => 0,
-                'msg' => __('messages.something_went_wrong'),
+                'msg' => ($e instanceof \Illuminate\Validation\ValidationException ? $e->validator->errors()->first() : __('messages.something_went_wrong')),
             ];
 
             return back()->with('status', $output)->withInput();
@@ -875,7 +894,7 @@ class HmsBookingController extends Controller
         } catch (\Exception $e) {
             DB::rollBack();
             \Log::emergency('File:' . $e->getFile() . ' Line:' . $e->getLine() . ' Message:' . $e->getMessage());
-            return response()->json(['success' => 0, 'msg' => __('messages.something_went_wrong')]);
+            return response()->json(['success' => 0, 'msg' => ($e instanceof \Illuminate\Validation\ValidationException ? $e->validator->errors()->first() : __('messages.something_went_wrong'))]);
         }
     }
 
@@ -922,7 +941,7 @@ class HmsBookingController extends Controller
         } catch (\Exception $e) {
             DB::rollBack();
             \Log::emergency('File:' . $e->getFile() . ' Line:' . $e->getLine() . ' Message:' . $e->getMessage());
-            return response()->json(['success' => 0, 'msg' => __('messages.something_went_wrong')]);
+            return response()->json(['success' => 0, 'msg' => ($e instanceof \Illuminate\Validation\ValidationException ? $e->validator->errors()->first() : __('messages.something_went_wrong'))]);
         }
     }
 
@@ -1441,7 +1460,7 @@ class HmsBookingController extends Controller
         } catch (\Exception $e) {
             DB::rollBack();
             \Log::emergency('File:' . $e->getFile() . ' Line:' . $e->getLine() . ' Message:' . $e->getMessage());
-            return back()->with('status', ['success' => 0, 'msg' => __('messages.something_went_wrong')]);
+            return back()->with('status', ['success' => 0, 'msg' => ($e instanceof \Illuminate\Validation\ValidationException ? $e->validator->errors()->first() : __('messages.something_went_wrong'))]);
         }
     }
 
@@ -1517,19 +1536,26 @@ class HmsBookingController extends Controller
 
         DB::beginTransaction();
         try {
+            abort_unless($request->user()->can('hms.edit_booking'), 403);
+            Business::whereKey($business_id)->lockForUpdate()->firstOrFail();
             $transaction = Transaction::where('business_id', $business_id)
                 ->where('type', 'hms_booking')
-                ->findOrFail($id);
+                ->lockForUpdate()->findOrFail($id);
+            if ($transaction->check_out || $transaction->status !== 'confirmed') throw \Illuminate\Validation\ValidationException::withMessages(['rooms' => __('hms::lang.hk_stay_closed')]);
 
             $booking_line_id  = $request->input('line_id');
             $new_room_id      = $request->input('new_room_id');
             $new_type_id      = $request->input('new_room_type_id');
             $note             = $request->input('notes');
 
-            $booking_line = HmsBookingLine::findOrFail($booking_line_id);
+            $booking_line = HmsBookingLine::where('transaction_id', $transaction->id)->lockForUpdate()->findOrFail($booking_line_id);
             $from_room_id = $booking_line->hms_room_id;
             $from_type_id = $booking_line->hms_room_type_id;
             $old_price    = (float) $booking_line->price;
+            app(\Modules\Hms\Services\HousekeepingService::class)->rooms($business_id)->whereIn('id', [$from_room_id, $new_room_id])->orderBy('id')->lockForUpdate()->get();
+            $targetRoom = HmsRoom::whereHas('roomType', fn ($q) => $q->where('business_id', $business_id))->where('hms_room_type_id', $new_type_id)->lockForUpdate()->findOrFail($new_room_id);
+            abort_if((int)$new_room_id === (int)$from_room_id, 422, __('hms::lang.hk_no_change'));
+            if ($transaction->check_in) app(\Modules\Hms\Services\HousekeepingStayService::class)->guardCheckin($request->user(), $transaction, [(int)$new_room_id]);
 
             // Compute nights server-side
             $today            = Carbon::today();
@@ -1549,6 +1575,7 @@ class HmsBookingController extends Controller
                 })->exists();
 
             if ($conflict) {
+                DB::rollBack();
                 return response()->json(['success' => 0, 'msg' => __('hms::lang.room_not_available')]);
             }
 
@@ -1572,7 +1599,7 @@ class HmsBookingController extends Controller
 
             $this->transactionUtil->updatePaymentStatus($transaction->id, $transaction->final_total);
 
-            HmsRoomChangeLog::create([
+            $roomChange = HmsRoomChangeLog::create([
                 'transaction_id'      => $transaction->id,
                 'booking_line_id'     => $booking_line_id,
                 'from_room_id'        => $from_room_id,
@@ -1588,6 +1615,10 @@ class HmsBookingController extends Controller
                 'note'                => $note,
             ]);
 
+            if ($transaction->check_in && !HmsBookingLine::where('transaction_id', $id)->where('hms_room_id', $from_room_id)->exists()) {
+                app(\Modules\Hms\Services\HousekeepingStayService::class)->release($request->user(), $transaction, [(int)$from_room_id], 'room-change:'.$roomChange->id);
+            }
+
             DB::commit();
 
             return response()->json(['success' => 1, 'msg' => __('hms::lang.room_changed_successfully')]);
@@ -1595,7 +1626,7 @@ class HmsBookingController extends Controller
         } catch (\Exception $e) {
             DB::rollBack();
             \Log::emergency('File:' . $e->getFile() . ' Line:' . $e->getLine() . ' Message:' . $e->getMessage());
-            return response()->json(['success' => 0, 'msg' => __('messages.something_went_wrong')]);
+            return response()->json(['success' => 0, 'msg' => ($e instanceof \Illuminate\Validation\ValidationException ? $e->validator->errors()->first() : __('messages.something_went_wrong'))]);
         }
     }
 
@@ -1607,9 +1638,14 @@ class HmsBookingController extends Controller
             abort(403, 'Unauthorized action.');
         }
 
+        abort_unless($request->user()->can('hms.edit_booking'), 403);
+        $request->validate(['in_out_date_time' => 'required|string', 'stay_action' => 'required|in:checkin,checkout']);
+
         $transaction = Transaction::where('business_id', $business_id)
             ->where('type', 'hms_booking')
             ->findOrFail($id);
+
+        abort_if(($request->stay_action === 'checkin') !== empty($transaction->check_in), 409, __('hms::lang.hk_conflict'));
 
         if ($transaction->check_in && \App\Services\GuestFolio::installed()) {
             $validated = $request->validate(['operation_id' => 'required|uuid', 'version' => 'required|string|size:64',
@@ -1627,7 +1663,12 @@ class HmsBookingController extends Controller
             }
         }
 
+        DB::beginTransaction();
         try {
+            Business::whereKey($business_id)->lockForUpdate()->firstOrFail();
+            $transaction = Transaction::where('business_id', $business_id)->where('type', 'hms_booking')->lockForUpdate()->findOrFail($id);
+            abort_if(($request->stay_action === 'checkin') !== empty($transaction->check_in), 409, __('hms::lang.hk_conflict'));
+            if ($transaction->check_out || $transaction->status !== 'confirmed') throw \Illuminate\Validation\ValidationException::withMessages(['rooms' => __('hms::lang.hk_stay_closed')]);
             if (!empty($request->in_out_date_time)) {
                 $in_out_date_time = $this->commonUtil->uf_date($request->in_out_date_time, true);
             }
@@ -1635,6 +1676,7 @@ class HmsBookingController extends Controller
             $check_in = $transaction->check_in;
 
             if (empty($check_in)) {
+                app(\Modules\Hms\Services\HousekeepingStayService::class)->guardCheckin($request->user(), $transaction);
                 $transaction->check_in = $in_out_date_time;
             }
 
@@ -1662,6 +1704,8 @@ class HmsBookingController extends Controller
             }
 
             $transaction->update();
+            if (!empty($check_in)) app(\Modules\Hms\Services\HousekeepingStayService::class)->checkout($request->user(), $transaction);
+            DB::commit();
 
             $output = [
                 'success' => 1,
@@ -1680,11 +1724,12 @@ class HmsBookingController extends Controller
                 ->action([\Modules\Hms\Http\Controllers\HmsBookingController::class, 'index'])
                 ->with('status', $output);
         } catch (\Exception $e) {
+            DB::rollBack();
             \Log::emergency('File:' . $e->getFile() . 'Line:' . $e->getLine() . 'Message:' . $e->getMessage());
 
             $output = [
                 'success' => 0,
-                'msg' => __('messages.something_went_wrong'),
+                'msg' => ($e instanceof \Illuminate\Validation\ValidationException ? $e->validator->errors()->first() : __('messages.something_went_wrong')),
             ];
 
             return back()->with('status', $output)->withInput();

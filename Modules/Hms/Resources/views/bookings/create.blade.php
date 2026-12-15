@@ -4,6 +4,7 @@
     @include('hms::layouts.nav')
     <!-- Main content -->
     <section class="content">
+        <div class="alert alert-info">@lang('hms::lang.hk_checkin_help')</div>
         <div class="row">
             <div class="col-md-8">
                 {{-- <div class="box box-solid">

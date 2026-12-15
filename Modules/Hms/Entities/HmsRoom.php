@@ -17,6 +17,11 @@ class HmsRoom extends Model
         return $this->hasOne(HmsHousekeepingState::class, 'hms_room_id');
     }
 
+    public function latestHousekeepingTask()
+    {
+        return $this->hasOne(HmsHousekeepingTask::class, 'hms_room_id')->latestOfMany();
+    }
+
     public function type()
     {
         

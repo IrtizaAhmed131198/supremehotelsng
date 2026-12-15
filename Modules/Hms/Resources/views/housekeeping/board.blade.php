@@ -24,6 +24,7 @@
     <div class="row">
     @forelse($rooms as $room)
         @php($state = $room->housekeepingState)
+        @php($taskLocksState = in_array(optional($state)->status, ['cleaning', 'awaiting_inspection']) || ($room->relationLoaded('latestHousekeepingTask') && $room->latestHousekeepingTask && in_array($room->latestHousekeepingTask->status, \Modules\Hms\Services\HousekeepingTaskService::OPEN)))
         <div class="col-xs-12 col-sm-6 col-lg-4">
         @component('components.widget', ['title' => $room->room_number.' — '.$room->roomType->type, 'icon' => '<i class="fas fa-door-open" aria-hidden="true"></i>'])
             <p class="tw-text-gray-500 tw-mb-4">{{ optional($room->roomType->floor)->name }}</p>
@@ -32,6 +33,17 @@
             @if(optional($state)->dnd)<p><span class="label label-warning">@lang('hms::lang.hk_dnd')</span></p>@endif
             @if($room->blocked)<p><span class="label label-danger">@lang('hms::lang.hk_blocked')</span></p>@endif
             <p>@lang('hms::lang.hk_updated'): {{ optional($state)->updated_at ?? '—' }}</p>
+            @if(optional($state)->status === 'awaiting_inspection')
+                @can('hms.housekeeping_inspect')<p><a class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline tw-dw-btn-primary tw-rounded-full" href="{{ route('hms.housekeeping.inspections.index') }}">@lang('hms::lang.hk_inspections')</a></p>@endcan
+            @endif
+            @if($room->relationLoaded('latestHousekeepingTask') && $room->latestHousekeepingTask)
+                @php($latestTask = $room->latestHousekeepingTask)
+                <p><strong>@lang('hms::lang.hk_tasks'):</strong> {{ $latestTask->reference }} · @lang('hms::lang.hk_task_status_'.$latestTask->status)</p>
+                <p>@lang('hms::lang.hk_task_assignee'): {{ optional($latestTask->assignee)->first_name }} {{ optional($latestTask->assignee)->last_name }} · @lang('hms::lang.hk_task_priority_'.$latestTask->priority)</p>
+                @if(auth()->user()->can('hms.housekeeping_tasks_all') || (auth()->user()->can('hms.housekeeping_tasks_own') && (int)$latestTask->assignee_id === (int)auth()->id()))
+                <p><a class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline tw-dw-btn-primary tw-rounded-full" href="{{ route('hms.housekeeping.tasks.show', $latestTask->id) }}">@lang('hms::lang.hk_task_details')</a></p>
+                @endif
+            @endif
             <a class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline tw-dw-btn-primary tw-rounded-full" href="{{ route('hms.housekeeping.history', $room->id) }}"><i class="fa fa-history" aria-hidden="true"></i> @lang('hms::lang.hk_history')</a>
             @if(auth()->user()->can('hms.housekeeping_update') || auth()->user()->can('hms.housekeeping_release'))
             <form method="post" action="{{ route('hms.housekeeping.update', $room->id) }}" class="tw-mt-4 tw-pt-4 tw-border-t tw-border-gray-200">
@@ -42,11 +54,11 @@
                 <select id="action-{{ $room->id }}" class="form-control" name="action" required>
                     <option value="">@lang('hms::lang.hk_choose')</option>
                     @can('hms.housekeeping_update')
-                    <option value="dirty">@lang('hms::lang.hk_mark_dirty')</option>
+                    @if(!$taskLocksState)<option value="dirty">@lang('hms::lang.hk_mark_dirty')</option>@endif
                     <option value="{{ optional($state)->dnd ? 'dnd_off' : 'dnd_on' }}">@lang('hms::lang.hk_'.(optional($state)->dnd ? 'dnd_off' : 'dnd_on'))</option>
                     @endcan
                     @can('hms.housekeeping_release')
-                    @if(!$room->occupied && !$room->blocked && !optional($state)->dnd && in_array(optional($state)->status ?? 'unverified', ['unverified','dirty']))
+                    @if(!$taskLocksState && !$room->occupied && !$room->blocked && !optional($state)->dnd && in_array(optional($state)->status ?? 'unverified', ['unverified','dirty']))
                     <option value="release">@lang('hms::lang.hk_release')</option>
                     @endif
                     @endcan

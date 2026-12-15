@@ -196,7 +196,10 @@ class GuestFolio
                 $this->transactions->updatePaymentStatus($transaction->id);
                 $remaining = round($remaining - $allocation, 4);
             }
-            if ($checkoutAt) { $booking->check_out = $checkoutAt; $booking->save(); }
+            if ($checkoutAt) {
+                $booking->check_out = $checkoutAt; $booking->save();
+                app(\Modules\Hms\Services\HousekeepingStayService::class)->checkout($actor, $booking);
+            }
             $result = ['success' => true, 'msg' => $checkoutAt ? 'Guest bill settled and checkout completed.' : 'Guest payment saved.', 'booking_id' => $booking->id];
             DB::table('hms_folio_receipts')->insert(['business_id' => $actor->business_id, 'booking_id' => $booking->id,
                 'operation_id' => $input['operation_id'], 'fingerprint' => $fingerprint, 'result' => json_encode($result), 'created_at' => now(), 'updated_at' => now()]);

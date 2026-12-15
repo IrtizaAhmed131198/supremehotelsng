@@ -24,6 +24,13 @@ class DataController extends Controller
     {
         return [
             ['value' => 'hms.housekeeping_view', 'label' => __('hms::lang.hk_view'), 'default' => false],
+            ['value' => 'hms.housekeeping_inspect', 'label' => __('hms::lang.hk_inspection_permission'), 'default' => false],
+            ['value' => 'hms.housekeeping_settings', 'label' => __('hms::lang.hk_settings'), 'default' => false],
+            ['value' => 'hms.housekeeping_tasks_all', 'label' => __('hms::lang.hk_tasks_all'), 'default' => false],
+            ['value' => 'hms.housekeeping_tasks_own', 'label' => __('hms::lang.hk_tasks_own'), 'default' => false],
+            ['value' => 'hms.housekeeping_tasks_create', 'label' => __('hms::lang.hk_tasks_create_permission'), 'default' => false],
+            ['value' => 'hms.housekeeping_tasks_assign', 'label' => __('hms::lang.hk_tasks_assign_permission'), 'default' => false],
+            ['value' => 'hms.housekeeping_tasks_update_own', 'label' => __('hms::lang.hk_tasks_update_permission'), 'default' => false],
             ['value' => 'hms.housekeeping_update', 'label' => __('hms::lang.hk_update'), 'default' => false],
             ['value' => 'hms.housekeeping_release', 'label' => __('hms::lang.hk_release_permission'), 'default' => false],
             [
@@ -234,7 +241,7 @@ class DataController extends Controller
                 $menu->url(
                     auth()->user()->can('hms.housekeeping_view')
                         ? route('hms.housekeeping.board')
-                        : action([\Modules\Hms\Http\Controllers\HmsController::class, 'index']),
+                        : (auth()->user()->can('hms.housekeeping_tasks_all') ? route('hms.housekeeping.tasks.index') : (auth()->user()->can('hms.housekeeping_tasks_own') ? route('hms.housekeeping.tasks.mine') : action([\Modules\Hms\Http\Controllers\HmsController::class, 'index']))),
                     __('hms::lang.hms'),
                     ['icon' => '<svg xmlns="http://www.w3.org/2000/svg" class="tw-size-5 tw-shrink-0" width="24" height="24" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
                         <path stroke="none" d="M0 0h24v24H0z" fill="none"/>

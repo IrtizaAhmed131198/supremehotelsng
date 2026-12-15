@@ -26,6 +26,7 @@ class HousekeepingController extends Controller
                 if ($request->filled('floor')) $q->whereHas('floor', fn ($f) => $f->where('business_id', $businessId)->where('id', $request->floor));
                 if ($request->filled('building')) $q->whereHas('floor', fn ($f) => $f->where('business_id', $businessId)->where('hms_building_id', $request->building));
             });
+        if (\Illuminate\Support\Facades\Schema::hasTable('hms_housekeeping_tasks')) $query->with('latestHousekeepingTask.assignee');
         if ($request->filled('room')) $query->where('room_number', 'like', '%'.$request->room.'%');
         if ($request->filled('status')) {
             $query->where(function ($q) use ($request, $businessId) {

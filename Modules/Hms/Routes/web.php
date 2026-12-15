@@ -16,6 +16,20 @@ use Illuminate\Support\Facades\Route;
 
 Route::middleware(['web', 'SetSessionData', 'auth', 'language', 'timezone', 'AdminSidebarMenu'])->prefix('hms')->group(function () {
     Route::get('/housekeeping', [Modules\Hms\Http\Controllers\HousekeepingController::class, 'index'])->name('hms.housekeeping.board');
+    Route::get('/housekeeping/inspections', [Modules\Hms\Http\Controllers\HousekeepingInspectionController::class, 'index'])->name('hms.housekeeping.inspections.index');
+    Route::get('/housekeeping/inspections/{task}', [Modules\Hms\Http\Controllers\HousekeepingInspectionController::class, 'show'])->whereNumber('task')->name('hms.housekeeping.inspections.show');
+    Route::post('/housekeeping/inspections/{task}', [Modules\Hms\Http\Controllers\HousekeepingInspectionController::class, 'store'])->whereNumber('task')->name('hms.housekeeping.inspections.store');
+    Route::get('/housekeeping/settings', [Modules\Hms\Http\Controllers\HousekeepingInspectionController::class, 'settings'])->name('hms.housekeeping.settings');
+    Route::post('/housekeeping/settings', [Modules\Hms\Http\Controllers\HousekeepingInspectionController::class, 'saveSettings'])->name('hms.housekeeping.settings.save');
+    Route::post('/housekeeping/checklists', [Modules\Hms\Http\Controllers\HousekeepingInspectionController::class, 'saveChecklist'])->name('hms.housekeeping.checklists.save');
+    Route::get('/housekeeping/tasks', [Modules\Hms\Http\Controllers\HousekeepingTaskController::class, 'index'])->name('hms.housekeeping.tasks.index');
+    Route::get('/housekeeping/my-tasks', [Modules\Hms\Http\Controllers\HousekeepingTaskController::class, 'mine'])->name('hms.housekeeping.tasks.mine');
+    Route::get('/housekeeping/tasks/create', [Modules\Hms\Http\Controllers\HousekeepingTaskController::class, 'create'])->name('hms.housekeeping.tasks.create');
+    Route::post('/housekeeping/tasks', [Modules\Hms\Http\Controllers\HousekeepingTaskController::class, 'store'])->name('hms.housekeeping.tasks.store');
+    Route::post('/housekeeping/tasks/assign', [Modules\Hms\Http\Controllers\HousekeepingTaskController::class, 'assign'])->name('hms.housekeeping.tasks.assign');
+    Route::get('/housekeeping/tasks/{task}', [Modules\Hms\Http\Controllers\HousekeepingTaskController::class, 'show'])->whereNumber('task')->name('hms.housekeeping.tasks.show');
+    Route::post('/housekeeping/tasks/{task}', [Modules\Hms\Http\Controllers\HousekeepingTaskController::class, 'update'])->whereNumber('task')->name('hms.housekeeping.tasks.update');
+    Route::post('/housekeeping/tasks/{task}/edit', [Modules\Hms\Http\Controllers\HousekeepingTaskController::class, 'edit'])->whereNumber('task')->name('hms.housekeeping.tasks.edit');
     Route::get('/housekeeping/rooms/{room}/history', [Modules\Hms\Http\Controllers\HousekeepingController::class, 'history'])->whereNumber('room')->name('hms.housekeeping.history');
     Route::post('/housekeeping/rooms/{room}', [Modules\Hms\Http\Controllers\HousekeepingController::class, 'update'])->whereNumber('room')->name('hms.housekeeping.update');
     Route::get('/guest-stays', [Modules\Hms\Http\Controllers\GuestFolioController::class, 'stays'])->name('hms.guest-stays');

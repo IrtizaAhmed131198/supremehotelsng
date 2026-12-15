@@ -9,6 +9,7 @@
             </h4>
         </div>
         <div class="modal-body">
+            <div class="alert alert-info">@lang('hms::lang.hk_checkin_help')</div>
 
             {{-- Current rooms in this booking --}}
             <h5><strong>@lang('hms::lang.current_room')</strong></h5>

@@ -19,14 +19,20 @@
 
             <!-- Collect the nav links, forms, and other content for toggling -->
             <div class="collapse navbar-collapse" id="bs-example-navbar-collapse-1">
-                @can('hms.housekeeping_view')
+                @canany(['hms.housekeeping_view', 'hms.housekeeping_tasks_all', 'hms.housekeeping_tasks_own', 'hms.housekeeping_inspect', 'hms.housekeeping_settings'])
                 <ul class="nav navbar-nav">
                     <li class="dropdown {{ request()->segment(2) === 'housekeeping' ? 'active' : '' }}">
                         <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" aria-haspopup="true" aria-expanded="false">@lang('hms::lang.housekeeping') <span class="caret"></span></a>
-                        <ul class="dropdown-menu"><li><a href="{{ route('hms.housekeeping.board') }}">@lang('hms::lang.hk_board')</a></li></ul>
+                        <ul class="dropdown-menu">
+                            @can('hms.housekeeping_view')<li><a href="{{ route('hms.housekeeping.board') }}">@lang('hms::lang.hk_board')</a></li>@endcan
+                            @can('hms.housekeeping_tasks_all')<li><a href="{{ route('hms.housekeeping.tasks.index') }}">@lang('hms::lang.hk_tasks')</a></li>@endcan
+                            @can('hms.housekeeping_tasks_own')<li><a href="{{ route('hms.housekeeping.tasks.mine') }}">@lang('hms::lang.hk_my_tasks')</a></li>@endcan
+                            @can('hms.housekeeping_inspect')<li><a href="{{ route('hms.housekeeping.inspections.index') }}">@lang('hms::lang.hk_inspections')</a></li>@endcan
+                            @can('hms.housekeeping_settings')<li><a href="{{ route('hms.housekeeping.settings') }}">@lang('hms::lang.hk_settings')</a></li>@endcan
+                        </ul>
                     </li>
                 </ul>
-                @endcan
+                @endcanany
                 @can('hms.manage_rooms')
                 <ul class="nav navbar-nav">
                     <li @if(request()->segment(1) == 'hms' && request()->segment(2) == 'buildings') class="active" @endif>
