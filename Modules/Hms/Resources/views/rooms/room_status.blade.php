@@ -117,6 +117,7 @@
                     @endif
 
                     <p>@lang('hms::lang.hk_readiness'): <strong>@lang('hms::lang.hk_'.(optional($room->housekeepingState)->status ?? 'unverified'))</strong></p>
+                    @include('hms::housekeeping.tickets.shortcuts', ['ticketRoomId' => $room->id])
                     @if(optional($room->housekeepingState)->dnd)<p>@lang('hms::lang.hk_dnd')</p>@endif
                     @if(app(\Modules\Hms\Services\HousekeepingService::class)->blocked($room->id))<p>@lang('hms::lang.hk_blocked')</p>@endif
                     @can('hms.housekeeping_view')<p><a class="tw-dw-btn tw-dw-btn-sm tw-bg-white tw-text-indigo-600 tw-border-none tw-rounded-full" href="{{ route('hms.housekeeping.history', $room->id) }}"><i class="fa fa-history" aria-hidden="true"></i> @lang('hms::lang.hk_history')</a></p>@endcan

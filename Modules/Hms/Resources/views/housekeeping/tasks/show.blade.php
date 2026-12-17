@@ -21,6 +21,7 @@
             @if($task->status === 'completed' && !$task->inspection_decision)<div class="alert alert-info">@lang('hms::lang.hk_task_inspection_pending')</div>@endif
             @can('hms.housekeeping_inspect')<a class="tw-dw-btn tw-dw-btn-outline tw-dw-btn-primary tw-rounded-full" href="{{ route('hms.housekeeping.inspections.show', $task->id) }}">@lang('hms::lang.hk_inspect')</a>@endcan
             @include('hms::housekeeping.tasks.actions')
+            @include('hms::housekeeping.tickets.shortcuts', ['ticketRoomId' => $task->hms_room_id, 'ticketTaskId' => $task->id])
         @endcomponent
     </div><div class="col-sm-6">
         @if(auth()->user()->can('hms.housekeeping_tasks_all') && auth()->user()->can('hms.housekeeping_tasks_create') && in_array($task->status, ['new', 'assigned', 'accepted']))

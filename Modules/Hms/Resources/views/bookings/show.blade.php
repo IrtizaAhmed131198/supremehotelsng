@@ -4,6 +4,10 @@
     @include('hms::layouts.nav')
     <!-- Main content -->
     <section class="content">
+        @foreach($booking_rooms as $requestRoom)
+            @include('hms::housekeeping.tickets.shortcuts', ['ticketRoomId' => $requestRoom->hms_room_id, 'ticketBookingId' => $transaction->check_in && !$transaction->check_out ? $transaction->id : null])
+        @endforeach
+        @canany(['hms.requests_view', 'hms.requests_all'])<p><a class="tw-dw-btn tw-dw-btn-outline tw-dw-btn-primary tw-rounded-full" href="{{ route('hms.housekeeping.tickets.index', ['kind' => 'requests', 'booking_id' => $transaction->id]) }}">@lang('hms::lang.hk_ticket_progress')</a></p>@endcanany
        <div class="col-md-8">
         <div class="box box-solid">
             <div class="box-header">

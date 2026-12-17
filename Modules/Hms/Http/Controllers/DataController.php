@@ -23,6 +23,28 @@ class DataController extends Controller
     public function user_permissions()
     {
         return [
+            ['value'=>'hms.supplies_view','label'=>__('hms::lang.hs_perm_view'),'default'=>false],
+            ['value'=>'hms.supplies_manage','label'=>__('hms::lang.hs_perm_manage'),'default'=>false],
+            ['value'=>'hms.supplies_move','label'=>__('hms::lang.hs_perm_move'),'default'=>false],
+            ['value'=>'hms.supplies_dispose','label'=>__('hms::lang.hs_perm_dispose'),'default'=>false],
+            ['value'=>'hms.lost_found_view','label'=>__('hms::lang.hl_perm_view'),'default'=>false],
+            ['value'=>'hms.lost_found_create','label'=>__('hms::lang.hl_perm_create'),'default'=>false],
+            ['value'=>'hms.lost_found_store','label'=>__('hms::lang.hl_perm_store'),'default'=>false],
+            ['value'=>'hms.lost_found_return','label'=>__('hms::lang.hl_perm_return'),'default'=>false],
+            ['value'=>'hms.lost_found_dispose','label'=>__('hms::lang.hl_perm_dispose'),'default'=>false],
+            ['value'=>'hms.lost_found_guest','label'=>__('hms::lang.hl_perm_guest'),'default'=>false],
+            ['value' => 'hms.requests_view', 'label' => __('hms::lang.hk_perm_requests_view'), 'default' => false],
+            ['value' => 'hms.requests_all', 'label' => __('hms::lang.hk_perm_requests_all'), 'default' => false],
+            ['value' => 'hms.requests_create', 'label' => __('hms::lang.hk_perm_requests_create'), 'default' => false],
+            ['value' => 'hms.requests_assign', 'label' => __('hms::lang.hk_perm_requests_assign'), 'default' => false],
+            ['value' => 'hms.requests_update', 'label' => __('hms::lang.hk_perm_requests_update'), 'default' => false],
+            ['value' => 'hms.maintenance_view', 'label' => __('hms::lang.hk_perm_maintenance_view'), 'default' => false],
+            ['value' => 'hms.maintenance_all', 'label' => __('hms::lang.hk_perm_maintenance_all'), 'default' => false],
+            ['value' => 'hms.maintenance_create', 'label' => __('hms::lang.hk_perm_maintenance_create'), 'default' => false],
+            ['value' => 'hms.maintenance_assign', 'label' => __('hms::lang.hk_perm_maintenance_assign'), 'default' => false],
+            ['value' => 'hms.maintenance_update', 'label' => __('hms::lang.hk_perm_maintenance_update'), 'default' => false],
+            ['value' => 'hms.maintenance_close', 'label' => __('hms::lang.hk_perm_maintenance_close'), 'default' => false],
+            ['value' => 'hms.maintenance_block', 'label' => __('hms::lang.hk_perm_maintenance_block'), 'default' => false],
             ['value' => 'hms.housekeeping_view', 'label' => __('hms::lang.hk_view'), 'default' => false],
             ['value' => 'hms.housekeeping_inspect', 'label' => __('hms::lang.hk_inspection_permission'), 'default' => false],
             ['value' => 'hms.housekeeping_settings', 'label' => __('hms::lang.hk_settings'), 'default' => false],
@@ -238,10 +260,24 @@ class DataController extends Controller
 
         if ($is_hms_enabled) {
             Menu::modify('admin-sidebar-menu', function ($menu) {
+                $landing = action([\Modules\Hms\Http\Controllers\HmsController::class, 'index']);
+                foreach ([
+                    ['hms.housekeeping_view', 'hms.housekeeping.board', []],
+                    ['hms.housekeeping_tasks_all', 'hms.housekeeping.tasks.index', []],
+                    ['hms.housekeeping_tasks_own', 'hms.housekeeping.tasks.mine', []],
+                    ['hms.housekeeping_inspect', 'hms.housekeeping.inspections.index', []],
+                    ['hms.housekeeping_settings', 'hms.housekeeping.settings', []],
+                    ['hms.requests_all', 'hms.housekeeping.tickets.index', ['kind' => 'requests']],
+                    ['hms.requests_view', 'hms.housekeeping.tickets.index', ['kind' => 'requests']],
+                    ['hms.maintenance_all', 'hms.housekeeping.tickets.index', ['kind' => 'maintenance']],
+                    ['hms.maintenance_view', 'hms.housekeeping.tickets.index', ['kind' => 'maintenance']],
+                    ['hms.supplies_view', 'hms.housekeeping.stock.index', []],
+                    ['hms.lost_found_view', 'hms.housekeeping.lost.index', []],
+                ] as [$permission, $route, $parameters]) {
+                    if (auth()->user()->can($permission)) { $landing = route($route, $parameters); break; }
+                }
                 $menu->url(
-                    auth()->user()->can('hms.housekeeping_view')
-                        ? route('hms.housekeeping.board')
-                        : (auth()->user()->can('hms.housekeeping_tasks_all') ? route('hms.housekeeping.tasks.index') : (auth()->user()->can('hms.housekeeping_tasks_own') ? route('hms.housekeeping.tasks.mine') : action([\Modules\Hms\Http\Controllers\HmsController::class, 'index']))),
+                    $landing,
                     __('hms::lang.hms'),
                     ['icon' => '<svg xmlns="http://www.w3.org/2000/svg" class="tw-size-5 tw-shrink-0" width="24" height="24" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
                         <path stroke="none" d="M0 0h24v24H0z" fill="none"/>

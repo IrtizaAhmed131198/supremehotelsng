@@ -4,6 +4,7 @@
 @include('hms::layouts.nav')
 <section class="content-header"><h1 class="tw-text-xl md:tw-text-3xl tw-font-bold tw-text-black">@lang('hms::lang.hk_inspect'): {{ $task->room->room_number }} · {{ $task->reference }}</h1></section>
 <section class="content">
+@include('hms::housekeeping.tickets.shortcuts', ['ticketRoomId' => $task->hms_room_id, 'ticketTaskId' => $task->id])
 @if($errors->any())<div class="alert alert-danger">{{ $errors->first() }}</div>@endif
 <div class="tw-flex tw-justify-end tw-mb-4"><a class="tw-dw-btn tw-dw-btn-outline tw-dw-btn-primary tw-rounded-full" href="{{ route('hms.housekeeping.inspections.index') }}">@lang('hms::lang.hk_inspections')</a></div>
 @if($selfRestricted)<div class="alert alert-info">@lang('hms::lang.hk_self_inspection_denied')</div>@endif

@@ -16,6 +16,22 @@ use Illuminate\Support\Facades\Route;
 
 Route::middleware(['web', 'SetSessionData', 'auth', 'language', 'timezone', 'AdminSidebarMenu'])->prefix('hms')->group(function () {
     Route::get('/housekeeping', [Modules\Hms\Http\Controllers\HousekeepingController::class, 'index'])->name('hms.housekeeping.board');
+    Route::get('/housekeeping/stock', [Modules\Hms\Http\Controllers\HousekeepingStoresController::class, 'stock'])->name('hms.housekeeping.stock.index');
+    Route::post('/housekeeping/stock', [Modules\Hms\Http\Controllers\HousekeepingStoresController::class, 'setup'])->name('hms.housekeeping.stock.setup');
+    Route::get('/housekeeping/stock/{item}', [Modules\Hms\Http\Controllers\HousekeepingStoresController::class, 'item'])->whereNumber('item')->name('hms.housekeeping.stock.show');
+    Route::post('/housekeeping/stock/{item}', [Modules\Hms\Http\Controllers\HousekeepingStoresController::class, 'move'])->whereNumber('item')->name('hms.housekeeping.stock.move');
+    Route::get('/housekeeping/lost-found', [Modules\Hms\Http\Controllers\HousekeepingStoresController::class, 'lost'])->name('hms.housekeeping.lost.index');
+    Route::get('/housekeeping/lost-found/create', [Modules\Hms\Http\Controllers\HousekeepingStoresController::class, 'found'])->name('hms.housekeeping.lost.create');
+    Route::post('/housekeeping/lost-found', [Modules\Hms\Http\Controllers\HousekeepingStoresController::class, 'storeFound'])->name('hms.housekeeping.lost.store');
+    Route::get('/housekeeping/lost-found/{item}', [Modules\Hms\Http\Controllers\HousekeepingStoresController::class, 'lostItem'])->whereNumber('item')->name('hms.housekeeping.lost.show');
+    Route::post('/housekeeping/lost-found/{item}', [Modules\Hms\Http\Controllers\HousekeepingStoresController::class, 'updateLost'])->whereNumber('item')->name('hms.housekeeping.lost.update');
+    Route::get('/housekeeping/lost-found/{item}/photo', [Modules\Hms\Http\Controllers\HousekeepingStoresController::class, 'photo'])->whereNumber('item')->name('hms.housekeeping.lost.photo');
+    Route::get('/housekeeping/{kind}', [Modules\Hms\Http\Controllers\HmsServiceTicketController::class, 'index'])->where('kind', 'requests|maintenance')->name('hms.housekeeping.tickets.index');
+    Route::get('/housekeeping/{kind}/create', [Modules\Hms\Http\Controllers\HmsServiceTicketController::class, 'create'])->where('kind', 'requests|maintenance')->name('hms.housekeeping.tickets.create');
+    Route::post('/housekeeping/{kind}', [Modules\Hms\Http\Controllers\HmsServiceTicketController::class, 'store'])->where('kind', 'requests|maintenance')->name('hms.housekeeping.tickets.store');
+    Route::get('/housekeeping/{kind}/{ticket}', [Modules\Hms\Http\Controllers\HmsServiceTicketController::class, 'show'])->where('kind', 'requests|maintenance')->whereNumber('ticket')->name('hms.housekeeping.tickets.show');
+    Route::post('/housekeeping/{kind}/{ticket}', [Modules\Hms\Http\Controllers\HmsServiceTicketController::class, 'update'])->where('kind', 'requests|maintenance')->whereNumber('ticket')->name('hms.housekeeping.tickets.update');
+    Route::get('/housekeeping/{kind}/{ticket}/photos/{photo}', [Modules\Hms\Http\Controllers\HmsServiceTicketController::class, 'photo'])->where('kind', 'requests|maintenance')->whereNumber('ticket')->whereNumber('photo')->name('hms.housekeeping.tickets.photo');
     Route::get('/housekeeping/inspections', [Modules\Hms\Http\Controllers\HousekeepingInspectionController::class, 'index'])->name('hms.housekeeping.inspections.index');
     Route::get('/housekeeping/inspections/{task}', [Modules\Hms\Http\Controllers\HousekeepingInspectionController::class, 'show'])->whereNumber('task')->name('hms.housekeeping.inspections.show');
     Route::post('/housekeeping/inspections/{task}', [Modules\Hms\Http\Controllers\HousekeepingInspectionController::class, 'store'])->whereNumber('task')->name('hms.housekeeping.inspections.store');

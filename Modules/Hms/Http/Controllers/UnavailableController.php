@@ -48,6 +48,7 @@ class UnavailableController extends Controller
                     ->leftjoin('hms_room_types as type', 'type.id', '=', 'room.hms_room_type_id')
                     ->where('type.business_id', $business_id)
                     ->select(['hms_room_unavailables.id as id', 'hms_room_unavailables.date_from','hms_room_unavailables.date_to','hms_room_unavailables.unavailable_type','hms_room_unavailables.hms_rooms_id','hms_room_unavailables.created_at as created_at','type.type as type', 'room.room_number as room_number']);
+            $unavailables->addSelect('hms_room_unavailables.hms_maintenance_ticket_id');
             return Datatables::of($unavailables)
                 ->editColumn('created_at', '{{@format_datetime($created_at)}}')
 
@@ -58,6 +59,10 @@ class UnavailableController extends Controller
                     return str_replace('_',' ', $row->unavailable_type);
                 })
                 ->addColumn('action', function ($row) {
+                    if ($row->hms_maintenance_ticket_id) {
+                        if (!auth()->user()->can('hms.maintenance_view') && !auth()->user()->can('hms.maintenance_all')) return __('hms::lang.hk_maintenance');
+                        return '<a class="tw-dw-btn tw-dw-btn-xs tw-dw-btn-outline tw-dw-btn-primary" href="'.route('hms.housekeeping.tickets.show', ['kind' => 'maintenance', 'ticket' => $row->hms_maintenance_ticket_id]).'">'.__('hms::lang.hk_maintenance').'</a>';
+                    }
                     $html = '<a type="button" class="tw-dw-btn tw-dw-btn-xs tw-dw-btn-outline  tw-dw-btn-primary btn-modal-unavailable" href="' . action([\Modules\Hms\Http\Controllers\UnavailableController::class, 'edit'], ['unavailable' => $row->id]) . '">'
                         . __('hms::lang.edit_unavailable') . '</a>';
                     $html .= ' <a href="' . route('delete_unavailable', $row->id) . '"
@@ -127,6 +132,7 @@ class UnavailableController extends Controller
         try{
 
             foreach($request->post('rooms') as $room){
+                HmsRoom::whereHas('roomType', fn ($q) => $q->where('business_id', $business_id))->findOrFail($room);
                 HmsRoomUnavailable::create([
                     'hms_rooms_id' => $room, 
                     'date_from' =>  $this->commonUtil->uf_date($request->post('date_from')),
@@ -183,7 +189,8 @@ class UnavailableController extends Controller
         }
 
 
-        $unavailable = HmsRoomUnavailable::findOrFail($id);
+        $unavailable = HmsRoomUnavailable::whereHas('room.roomType', fn ($q) => $q->where('business_id', $business_id))->findOrFail($id);
+        abort_if($unavailable->hms_maintenance_ticket_id, 422, __('hms::lang.hk_ticket_use_fault'));
 
 
         $rooms = HmsRoom::leftjoin('hms_room_types as type', 'type.id', '=', 'hms_rooms.hms_room_type_id')
@@ -219,7 +226,9 @@ class UnavailableController extends Controller
         }
 
 
-        $unavailable = HmsRoomUnavailable::findOrFail($id);
+        $unavailable = HmsRoomUnavailable::whereHas('room.roomType', fn ($q) => $q->where('business_id', $business_id))->findOrFail($id);
+        abort_if($unavailable->hms_maintenance_ticket_id, 422, __('hms::lang.hk_ticket_use_fault'));
+        HmsRoom::whereHas('roomType', fn ($q) => $q->where('business_id', $business_id))->findOrFail($request->post('room_id'));
         try{
 
             $unavailable->hms_rooms_id = $request->post('room_id');
@@ -267,9 +276,11 @@ class UnavailableController extends Controller
         }
 
 
+        $unavailable = HmsRoomUnavailable::whereHas('room.roomType', fn ($q) => $q->where('business_id', $business_id))->findOrFail($id);
+        abort_if($unavailable->hms_maintenance_ticket_id, 422, __('hms::lang.hk_ticket_use_fault'));
         try {
 
-            HmsRoomUnavailable::where('id', $id)->delete();
+            $unavailable->delete();
 
             $output = ['success' => 1, 'msg' => __('lang_v1.success')];
             return redirect()

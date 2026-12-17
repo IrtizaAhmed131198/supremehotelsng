@@ -19,7 +19,7 @@
 
             <!-- Collect the nav links, forms, and other content for toggling -->
             <div class="collapse navbar-collapse" id="bs-example-navbar-collapse-1">
-                @canany(['hms.housekeeping_view', 'hms.housekeeping_tasks_all', 'hms.housekeeping_tasks_own', 'hms.housekeeping_inspect', 'hms.housekeeping_settings'])
+                @canany(['hms.housekeeping_view', 'hms.housekeeping_tasks_all', 'hms.housekeeping_tasks_own', 'hms.housekeeping_inspect', 'hms.housekeeping_settings', 'hms.requests_view', 'hms.requests_all', 'hms.maintenance_view', 'hms.maintenance_all', 'hms.supplies_view', 'hms.lost_found_view'])
                 <ul class="nav navbar-nav">
                     <li class="dropdown {{ request()->segment(2) === 'housekeeping' ? 'active' : '' }}">
                         <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" aria-haspopup="true" aria-expanded="false">@lang('hms::lang.housekeeping') <span class="caret"></span></a>
@@ -29,6 +29,10 @@
                             @can('hms.housekeeping_tasks_own')<li><a href="{{ route('hms.housekeeping.tasks.mine') }}">@lang('hms::lang.hk_my_tasks')</a></li>@endcan
                             @can('hms.housekeeping_inspect')<li><a href="{{ route('hms.housekeeping.inspections.index') }}">@lang('hms::lang.hk_inspections')</a></li>@endcan
                             @can('hms.housekeeping_settings')<li><a href="{{ route('hms.housekeeping.settings') }}">@lang('hms::lang.hk_settings')</a></li>@endcan
+                            @canany(['hms.requests_view', 'hms.requests_all'])<li><a href="{{ route('hms.housekeeping.tickets.index', ['kind' => 'requests']) }}">@lang('hms::lang.hk_requests')</a></li>@endcanany
+                            @canany(['hms.maintenance_view', 'hms.maintenance_all'])<li><a href="{{ route('hms.housekeeping.tickets.index', ['kind' => 'maintenance']) }}">@lang('hms::lang.hk_maintenance')</a></li>@endcanany
+                            @can('hms.supplies_view')<li><a href="{{ route('hms.housekeeping.stock.index') }}">@lang('hms::lang.hs_title')</a></li>@endcan
+                            @can('hms.lost_found_view')<li><a href="{{ route('hms.housekeeping.lost.index') }}">@lang('hms::lang.hl_title')</a></li>@endcan
                         </ul>
                     </li>
                 </ul>

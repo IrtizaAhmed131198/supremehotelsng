@@ -33,6 +33,7 @@
             @if(optional($state)->dnd)<p><span class="label label-warning">@lang('hms::lang.hk_dnd')</span></p>@endif
             @if($room->blocked)<p><span class="label label-danger">@lang('hms::lang.hk_blocked')</span></p>@endif
             <p>@lang('hms::lang.hk_updated'): {{ optional($state)->updated_at ?? '—' }}</p>
+            @include('hms::housekeeping.tickets.shortcuts', ['ticketRoomId' => $room->id])
             @if(optional($state)->status === 'awaiting_inspection')
                 @can('hms.housekeeping_inspect')<p><a class="tw-dw-btn tw-dw-btn-sm tw-dw-btn-outline tw-dw-btn-primary tw-rounded-full" href="{{ route('hms.housekeeping.inspections.index') }}">@lang('hms::lang.hk_inspections')</a></p>@endcan
             @endif

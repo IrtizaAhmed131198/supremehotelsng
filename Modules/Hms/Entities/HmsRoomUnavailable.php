@@ -10,4 +10,6 @@ class HmsRoomUnavailable extends Model
     use HasFactory;
 
     protected $guarded = ['id'];
+
+    public function room() { return $this->belongsTo(HmsRoom::class, 'hms_rooms_id'); }
 }

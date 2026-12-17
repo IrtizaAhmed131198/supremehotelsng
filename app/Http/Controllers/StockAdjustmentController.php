@@ -337,6 +337,7 @@ class StockAdjustmentController extends Controller
         if (! auth()->user()->can('purchase.delete')) {
             abort(403, 'Unauthorized action.');
         }
+        abort_if(\Illuminate\Support\Facades\Schema::hasTable('hms_supply_movements') && DB::table('hms_supply_movements')->where('business_id', request()->session()->get('user.business_id'))->where('native_transaction_id', $id)->exists(), 409, __('hms::lang.hs_linked_adjustment'));
         try {
             if (request()->ajax()) {
                 DB::beginTransaction();

@@ -40,6 +40,9 @@ class HousekeepingService
 
     public function blocked($roomId): bool
     {
+        if (\Illuminate\Support\Facades\Schema::hasTable('hms_service_tickets') &&
+            DB::table('hms_service_tickets as tickets')->join('hms_room_unavailables as blocks', 'blocks.id', '=', 'tickets.unavailable_id')
+                ->where('tickets.kind', 'maintenance')->where('tickets.hms_room_id', $roomId)->whereNull('tickets.block_released_at')->whereDate('blocks.date_from', '<=', now()->toDateString())->exists()) return true;
         return DB::table('hms_room_unavailables')->where('hms_rooms_id', $roomId)
             ->whereDate('date_from', '<=', now()->toDateString())->whereDate('date_to', '>=', now()->toDateString())->exists();
     }
