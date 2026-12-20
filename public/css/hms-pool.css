@@ -1,0 +1,14 @@
+.hms-pool { min-width: 0; }
+.hms-pool fieldset { min-width: 0; }
+.hms-pool .form-control { min-width: 0; max-width: 100%; }
+.hms-pool .table-responsive { position: relative; width: 100%; max-width: 100%; overflow-x: auto; }
+.hms-pool .tw-dw-btn { min-height: 44px; max-width: 100%; white-space: normal; }
+.hms-pool dd { overflow-wrap: anywhere; }
+.hms-pool .form-group > label { display: block; }
+#pool-checklist-rows td { min-width: 120px; }
+#pool-checklist-rows td:first-child { min-width: 220px; }
+.hms-pool .label { white-space: normal; overflow-wrap: anywhere; }
+@media print {
+    .hms-pool .print-hide { display: none !important; }
+    .hms-pool { padding: 0; }
+}

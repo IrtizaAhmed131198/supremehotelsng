@@ -1303,6 +1303,16 @@ class Util
         $notifications_data = [];
         foreach ($notifications as $notification) {
             $data = $notification->data;
+            if ($notification->type === \Modules\Hms\Notifications\PoolNotification::class) {
+                $parsed=app(\Modules\Hms\Services\PoolAlerts::class)->parsed(auth()->user(),$notification->data);
+                if($parsed)$notifications_data[]=$parsed+['read_at'=>$notification->read_at,'created_at'=>$notification->created_at->diffForHumans()];
+                continue;
+            }
+            if ($notification->type === \Modules\Hms\Notifications\HousekeepingNotification::class) {
+                $parsed = app(\Modules\Hms\Services\HousekeepingAlerts::class)->parsed(auth()->user(), $data);
+                if ($parsed) $notifications_data[] = $parsed + ['read_at'=>$notification->read_at,'created_at'=>$notification->created_at->diffForHumans()];
+                continue;
+            }
             if (in_array($notification->type, [
                 \App\Notifications\RecurringInvoiceNotification::class, 
                 \App\Notifications\RecurringExpenseNotification::class,

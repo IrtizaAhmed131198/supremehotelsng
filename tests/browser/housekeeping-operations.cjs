@@ -1,0 +1,71 @@
+// Browser layout checks against generated, isolated SQLite fixtures. No hotel API writes.
+const fs = require('node:fs'), assert = require('node:assert/strict');
+(async () => {
+    const target = await fetch('http://127.0.0.1:9358/json/new?about:blank', { method: 'PUT' }).then(r => r.json());
+    const ws = new WebSocket(target.webSocketDebuggerUrl), pending = new Map(); let sequence = 0, loaded;
+    await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
+    const send = (method, params = {}) => new Promise((resolve, reject) => { const id = ++sequence; pending.set(id, { resolve, reject }); ws.send(JSON.stringify({ id, method, params })); });
+    ws.onmessage = event => { const data = JSON.parse(event.data); if (data.method === 'Page.loadEventFired') loaded?.(); if (data.id) { const p = pending.get(data.id); pending.delete(data.id); data.error ? p.reject(Error(data.error.message)) : p.resolve(data.result); } };
+    const evaluate = async expression => { const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw Error(r.exceptionDetails.text); return r.result.value; };
+    await send('Page.enable'); await send('Runtime.enable');
+    const results = [];
+    try {
+        const pages = process.argv.includes('--housekeeping')
+            ? ['reports','hk-settings'].flatMap(page=>[[page,1440,1100,false],[page,390,844,true]])
+            : process.argv.includes('--pool')
+            ? ['pool-index','pool-settings','pool-create','pool-show','pool-reception','pool-receipt','pool-safety','pool-reports'].flatMap(page => [[page,1440,1100,false],[page,390,844,true]])
+            : [['reports',1440,1100,false], ['dashboard',1440,1100,false], ['mobile-room',390,844,true], ['labels',1200,1000,false]];
+        for (const [page, width, height, mobile] of pages) {
+            await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile });
+            const ready = new Promise(resolve => { loaded = resolve; });
+            await send('Page.navigate', { url: `http://127.0.0.1:9357/${page}.html` });
+            let timer; try { await Promise.race([ready, new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Fixture load timeout')),10000);})]); } finally { clearTimeout(timer); }
+            await evaluate('document.fonts.ready.then(()=>true)');
+            const layout = await evaluate('({width:innerWidth,documentWidth:document.documentElement.scrollWidth,buttonCount:document.querySelectorAll("button").length,heading:document.querySelector("h1")?.textContent})');
+            if (layout.width !== width || layout.documentWidth > width + 1) {
+                const overflow = await evaluate('Array.from(document.querySelectorAll("body *")).filter(e=>e.scrollWidth>e.clientWidth+5).slice(0,12).map(e=>({tag:e.tagName,class:e.className,width:e.getBoundingClientRect().width,client:e.clientWidth,scroll:e.scrollWidth,overflow:getComputedStyle(e).overflowX,text:e.textContent.trim().slice(0,70)}))');
+                throw Error(`${page} overflows: ${JSON.stringify({layout,overflow})}`);
+            }
+            if (page === 'mobile-room') { assert.ok(await evaluate('Array.from(document.querySelectorAll("button")).some(b=>b.textContent.includes("Accept Task")&&b.getBoundingClientRect().height>=44)')); }
+            if (page === 'labels') assert.ok(await evaluate('Array.from(document.images).some(i=>i.complete&&i.naturalWidth>0&&i.src.startsWith("data:image/png;base64,"))'));
+            if(page==='reports' && process.argv.includes('--housekeeping'))assert.ok(await evaluate(`(()=>{
+                const report=document.getElementById('report'),form=report.form;let called=0;const original=report.value,originalStatusDisabled=form.elements.status.disabled,originalLocationDisabled=form.elements.location_id.disabled;
+                form.requestSubmit=()=>called++;
+                report.value='supplies';report.dispatchEvent(new Event('change'));
+                const supply=!form.elements.location_id.disabled && !form.elements.status.value && !form.elements.task_type.value;
+                report.value='performance';report.dispatchEvent(new Event('change'));
+                const valid=supply&&form.elements.location_id.disabled&&form.elements.status.disabled&&called===2;
+                report.value=original;form.elements.status.disabled=originalStatusDisabled;form.elements.location_id.disabled=originalLocationDisabled;return valid;
+            })()`),'Report switch failed to clear incompatible filters');
+            if(page==='hk-settings')assert.ok(await evaluate('Array.from(document.querySelectorAll("form")).every(f=>f.querySelector("[name=reason][required]"))'));
+            if(page==='pool-safety')assert.ok(await evaluate(`(()=>{
+                const rows=document.getElementById('pool-checklist-rows'),before=rows.children.length;
+                document.getElementById('pool-add-check').click();if(rows.children.length!==before+1)return false;
+                rows.lastElementChild.querySelector('.pool-remove-check').click();
+                const reading=document.querySelector('input[name="answers[item_0]"]');reading.value='5';
+                return rows.children.length===before&&reading.checkValidity()&&!reading.hasAttribute('max');
+            })()`),'Checklist add/remove or out-of-range reading capture failed');
+            if (page === 'pool-create') {
+                assert.ok(await evaluate(`(async()=>{
+                    const form=document.getElementById('pool-booking'),save=document.getElementById('pool-save');
+                    if(!save.disabled)return false;
+                    window.fetch=async(url,config)=>({ok:true,json:async()=>String(url).includes('guests')
+                        ? {contacts:[{id:1,name:'Browser fixture guest'}],stays:[]}
+                        : {token:'a'.repeat(64),snapshot:{currency:{code:'NGN'},base:'250.0000',service:'12.5000',tax_amount:'26.2500',total:'288.7500'},available:{remaining:10}}});
+                    document.getElementById('pool-find').click();await new Promise(r=>setTimeout(r,0));
+                    const guest=document.getElementById('contact_id');guest.value='1';guest.dispatchEvent(new Event('change',{bubbles:true}));
+                    document.getElementById('visitor_type').value='external';document.getElementById('visitor_type').dispatchEvent(new Event('change',{bubbles:true}));
+                    form.elements.adults.value='2';form.elements.children.value='1';form.elements.source.value='Browser fixture';form.elements.policy_ack.checked=true;
+                    document.getElementById('pool-quote').click();await new Promise(r=>setTimeout(r,0));
+                    const quoted=!save.disabled&&document.getElementById('pool-result').textContent.includes('288.7500')&&form.elements.quote_token.value.length===64;
+                    form.elements.children.value='2';form.elements.children.dispatchEvent(new Event('input',{bubbles:true}));
+                    return quoted&&save.disabled&&!form.elements.quote_token.value;
+                })()`), 'Pool quote/search flow or stale quote invalidation failed');
+                if(mobile)assert.ok(await evaluate('document.getElementById("pool-quote").getBoundingClientRect().height>=44'));
+            }
+            const capture = await send('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(`storage/app/housekeeping-browser/${page}${(process.argv.includes('--pool')||process.argv.includes('--housekeeping')) && mobile ? '-mobile' : ''}.png`, Buffer.from(capture.data,'base64'));
+            results.push({ page, ...layout });
+        }
+        process.stdout.write(JSON.stringify(results,null,2)+'\n');
+    } finally { await send('Page.close'); ws.close(); }
+})().catch(error => { process.stderr.write(error.stack+'\n'); process.exitCode=1; });

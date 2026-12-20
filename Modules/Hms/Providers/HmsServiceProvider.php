@@ -28,6 +28,10 @@ class HmsServiceProvider extends ServiceProvider
         $this->registerConfig();
         $this->registerViews();
         $this->loadMigrationsFrom(module_path($this->moduleName, 'Database/Migrations'));
+        foreach ([\App\Transaction::class, \App\TransactionPayment::class, \App\TransactionSellLine::class] as $model) {
+            $model::saving(fn($record) => app(\Modules\Hms\Services\PoolPosting::class)->guard($record));
+            $model::deleting(fn($record) => app(\Modules\Hms\Services\PoolPosting::class)->guard($record));
+        }
     }
 
     /**
@@ -37,6 +41,7 @@ class HmsServiceProvider extends ServiceProvider
      */
     public function register()
     {
+        $this->app->singleton(\Modules\Hms\Services\PoolPosting::class);
         $this->app->register(RouteServiceProvider::class);
     }
 

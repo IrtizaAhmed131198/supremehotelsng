@@ -33,20 +33,22 @@ class HousekeepingInspectionService
     public function savePolicy($actor, $businessId, array $input): void
     {
         $this->rooms->authorize($actor, $businessId, 'hms.housekeeping_settings');
-        $data = Validator::make($input, ['version' => 'required|integer|min:0', 'allow_self_inspection' => 'required|boolean', 'require_ready_checkin' => 'required|boolean', 'checkout_due_minutes' => 'required|integer|min:0|max:10080'])->validate();
+        $data = Validator::make($input, ['version' => 'required|integer|min:0', 'allow_self_inspection' => 'required|boolean', 'require_ready_checkin' => 'required|boolean', 'checkout_due_minutes' => 'required|integer|min:0|max:10080','reason'=>'sometimes|required|string|max:2000'])->validate();
         DB::transaction(function () use ($actor, $businessId, $data) {
             \App\Business::whereKey($businessId)->lockForUpdate()->firstOrFail();
             $old = DB::table('hms_housekeeping_policies')->where('business_id', $businessId)->first();
             abort_if((int)($old->version ?? 0) !== (int)$data['version'], 409, __('hms::lang.hk_conflict'));
             DB::table('hms_housekeeping_policies')->updateOrInsert(['business_id' => $businessId], ['allow_self_inspection' => $data['allow_self_inspection'], 'require_ready_checkin' => $data['require_ready_checkin'], 'checkout_due_minutes' => $data['checkout_due_minutes'], 'version' => $data['version'] + 1, 'updated_by' => $actor->id, 'created_at' => $old->created_at ?? now(), 'updated_at' => now()]);
-            DB::table('hms_housekeeping_policy_histories')->insert(['business_id' => $businessId, 'actor_id' => $actor->id, 'before' => $old ? json_encode($old) : null, 'after' => json_encode($data), 'created_at' => now()]);
+            $after=DB::table('hms_housekeeping_policies')->where('business_id',$businessId)->first();
+            DB::table('hms_housekeeping_policy_histories')->insert(['business_id' => $businessId, 'actor_id' => $actor->id, 'before' => $old ? json_encode($old) : null, 'after' => json_encode($after), 'created_at' => now()]);
+            if(\Illuminate\Support\Facades\Schema::hasTable('hms_housekeeping_operations_audit'))app(HousekeepingOptions::class)->audit($actor,$businessId,'inspection_policy',$old,$after,$data['reason']??'Policy configuration');
         });
     }
 
     public function saveChecklist($actor, $businessId, array $input): void
     {
         $this->rooms->authorize($actor, $businessId, 'hms.housekeeping_settings');
-        $data = Validator::make($input, ['name' => 'required|string|max:191', 'items' => 'required|string|max:10000', 'room_type_id' => 'nullable|integer', 'previous_id' => 'nullable|integer', 'active' => 'required|boolean'])->validate();
+        $data = Validator::make($input, ['name' => 'required|string|max:191', 'items' => 'required|string|max:10000', 'room_type_id' => 'nullable|integer', 'previous_id' => 'nullable|integer', 'active' => 'required|boolean','reason'=>'sometimes|required|string|max:2000'])->validate();
         $items = array_values(array_filter(array_map('trim', preg_split('/\R/u', $data['items']))));
         if (!$items || count($items) > 100 || count($items) !== count(array_unique($items))) throw ValidationException::withMessages(['items' => __('hms::lang.hk_checklist_items_invalid')]);
         if (!empty($data['room_type_id'])) \Modules\Hms\Entities\HmsRoomType::where('business_id', $businessId)->findOrFail($data['room_type_id']);
@@ -58,7 +60,8 @@ class HousekeepingInspectionService
                 abort_if(DB::table('hms_housekeeping_checklists')->where('business_id', $businessId)->where('template_key', $old->template_key)->where('revision', '>', $old->revision)->exists(), 409, __('hms::lang.hk_conflict'));
                 DB::table('hms_housekeeping_checklists')->where('id', $old->id)->update(['active' => false, 'updated_at' => now()]);
             }
-            DB::table('hms_housekeeping_checklists')->insert(['business_id' => $businessId, 'template_key' => $old->template_key ?? (string)Str::uuid(), 'revision' => ($old->revision ?? 0) + 1, 'name' => $data['name'], 'room_type_id' => $data['room_type_id'] ?? null, 'items' => json_encode($items), 'active' => $data['active'], 'created_by' => $actor->id, 'created_at' => now(), 'updated_at' => now()]);
+            $id=DB::table('hms_housekeeping_checklists')->insertGetId(['business_id' => $businessId, 'template_key' => $old->template_key ?? (string)Str::uuid(), 'revision' => ($old->revision ?? 0) + 1, 'name' => $data['name'], 'room_type_id' => $data['room_type_id'] ?? null, 'items' => json_encode($items), 'active' => $data['active'], 'created_by' => $actor->id, 'created_at' => now(), 'updated_at' => now()]);
+            if(\Illuminate\Support\Facades\Schema::hasTable('hms_housekeeping_operations_audit'))app(HousekeepingOptions::class)->audit($actor,$businessId,'checklist_revision',$old,DB::table('hms_housekeeping_checklists')->where('id',$id)->first(),$data['reason']??'Checklist revision');
         });
     }
 
@@ -90,6 +93,7 @@ class HousekeepingInspectionService
                 $task->instructions = $task->instructions."\n".__('hms::lang.hk_corrective_notes').': '.$input['comments'];
             }
             $task->version++; $task->save();
+            app(HousekeepingAlerts::class)->record($businessId,'task',$task->id,$task->version,'inspection_'.$input['decision'],$task->reference);
             DB::table('hms_housekeeping_task_histories')->insert(['business_id' => $businessId, 'task_id' => $taskId, 'actor_id' => $actor->id, 'action' => 'inspection_'.$input['decision'], 'before' => json_encode($before), 'after' => json_encode($task->toArray()), 'notes' => $input['comments'], 'created_at' => now()]);
             $from = $state->status; $state->status = $input['decision'] === 'approved' ? 'ready' : 'dirty'; $state->version++; $state->save();
             DB::table('hms_housekeeping_histories')->insert(['business_id' => $businessId, 'hms_room_id' => $room->id, 'actor_id' => $actor->id, 'action' => 'inspection_'.$input['decision'], 'from_status' => $from, 'to_status' => $state->status, 'from_dnd' => $state->dnd, 'to_dnd' => $state->dnd, 'version' => $state->version, 'reason' => $task->reference.' '.$input['comments'], 'created_at' => now()]);

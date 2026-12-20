@@ -1,0 +1,21 @@
+@extends('layouts.app')
+@section('title','Pool Reports')
+@section('content')
+@include('hms::layouts.nav')
+<section class="content hms-pool"><h1 class="tw-text-xl md:tw-text-3xl tw-font-bold tw-text-black">Pool Reports</h1>@include('hms::pool.toolbar')
+@component('components.widget')
+<form method="get"><div class="row"><div class="col-sm-4 form-group"><label for="report">Report</label><select class="form-control" id="report" name="report">@foreach(\Modules\Hms\Services\PoolReports::TYPES as $type)@if(!in_array($type,['financial','payments']) || auth()->user()->can('hms.pool_financial_reports'))<option value="{{ $type }}" @selected($data['filters']['report']===$type)>{{ ucfirst($type) }}</option>@endif @endforeach</select></div>@foreach(['from'=>'From','to'=>'Through'] as $field=>$label)<div class="col-sm-4 form-group"><label for="{{ $field }}">{{ $label }}</label><input type="date" class="form-control" id="{{ $field }}" name="{{ $field }}" value="{{ $data['filters'][$field] }}" required></div>@endforeach
+<div class="col-sm-4 form-group"><label for="facility_id">Facility</label><select class="form-control" id="facility_id" name="facility_id"><option value="">All permitted</option>@foreach($facilities as $f)<option value="{{ $f->id }}" @selected(($data['filters']['facility_id']??'')==$f->id)>{{ $f->name }}</option>@endforeach</select></div><div class="col-sm-4 form-group"><label for="location_id">Accounting location</label><select class="form-control" id="location_id" name="location_id"><option value="">All permitted</option>@foreach($locations as $location)<option value="{{ $location->id }}" @selected(($data['filters']['location_id']??'')==$location->id)>{{ $location->name }}</option>@endforeach</select></div>
+<div class="col-sm-4 form-group"><label for="status">Status</label><select class="form-control" id="status" name="status"><option value="">All</option>@foreach(['reserved','completed','cancelled','no_show','open','resolved'] as $status)<option value="{{ $status }}" @selected(($data['filters']['status']??'')===$status)>{{ ucfirst(str_replace('_',' ',$status)) }}</option>@endforeach</select></div><div class="col-sm-6 form-group"><label for="visitor_type">Visitor type</label><select class="form-control" id="visitor_type" name="visitor_type"><option value="">All</option>@foreach(['in_house','external'] as $type)<option value="{{ $type }}" @selected(($data['filters']['visitor_type']??'')===$type)>{{ ucfirst(str_replace('_',' ',$type)) }}</option>@endforeach</select></div><div class="col-sm-6 form-group"><label for="source">Booking source (exact)</label><input id="source" name="source" class="form-control" value="{{ $data['filters']['source']??'' }}" maxlength="80"></div></div>
+<p class="help-block">Dates use {{ $data['timezone'] }}. Booking/source/visitor filters apply to reservation reports; clear them for safety and capacity reports. Limit 2,000 records or 5,000 session rows per run.</p>
+<button class="tw-dw-btn tw-bg-gradient-to-r tw-from-indigo-600 tw-to-blue-500 tw-font-bold tw-text-white tw-border-none tw-rounded-full">Run report</button>
+@can('hms.pool_export')@foreach(['pdf'=>'PDF','xlsx'=>'Excel'] as $format=>$label)<a class="tw-dw-btn tw-dw-btn-outline tw-dw-btn-primary tw-rounded-full" href="{{ route('hms.pool.reports.export',['format'=>$format]+$data['filters']) }}">Export {{ $label }}</a>@endforeach @endcan
+</form>
+@endcomponent
+@component('components.widget',['title'=>ucfirst($data['filters']['report']).' · '.$data['generated_at']])
+<p>{{ $data['notes'] }}</p>
+<div class="tw-flex tw-flex-wrap tw-gap-2 tw-mb-4">@foreach($data['metrics'] as $key=>$value)<span class="label label-info">{{ ucfirst(str_replace('_',' ',$key)) }}: {{ is_array($value)?collect($value)->map(fn($v,$k)=>str_replace('_',' ',$k).': '.$v)->implode(' · '):$value }}</span>@endforeach</div>
+<div class="table-responsive"><table class="table table-bordered table-striped"><thead><tr>@foreach($data['headers'] as $header)<th>{{ $header }}</th>@endforeach</tr></thead><tbody>@forelse($data['rows'] as $row)<tr>@foreach($row as $value)<td>{{ $value }}</td>@endforeach</tr>@empty<tr><td colspan="{{ count($data['headers']) }}">No matching records.</td></tr>@endforelse</tbody></table></div>
+@endcomponent
+</section>
+@endsection

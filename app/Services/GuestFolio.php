@@ -191,9 +191,11 @@ class GuestFolio
                     'payment_for' => $booking->contact_id, 'account_id' => $input['account_id'] ?? null,
                     'payment_ref_no' => $this->transactions->generateReferenceNumber('sell_payment', $count, $actor->business_id),
                     'note' => $input['note'] ?? null];
-                $payment = TransactionPayment::create($data);
-                event(new TransactionPaymentAdded($payment, $data + ['transaction_type' => $transaction->type]));
-                $this->transactions->updatePaymentStatus($transaction->id);
+                app(\Modules\Hms\Services\PoolNativeBilling::class)->folioPayment($actor, $transaction, function () use ($data, $transaction) {
+                    $payment = TransactionPayment::create($data);
+                    event(new TransactionPaymentAdded($payment, $data + ['transaction_type' => $transaction->type]));
+                    $this->transactions->updatePaymentStatus($transaction->id);
+                });
                 $remaining = round($remaining - $allocation, 4);
             }
             if ($checkoutAt) {

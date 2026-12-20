@@ -45,19 +45,31 @@ class HousekeepingInspectionController extends Controller
         $business = $request->session()->get('user.business_id');
         $rooms->authorize($request->user(), $business, 'hms.housekeeping_settings');
         $policy = DB::table('hms_housekeeping_policies')->where('business_id', $business)->first();
-        $templates = DB::table('hms_housekeeping_checklists')->where('business_id', $business)->orderByDesc('id')->get();
+        $latest=DB::table('hms_housekeeping_checklists')->where('business_id',$business)->selectRaw('MAX(id)')->groupBy('template_key');
+        $templates = DB::table('hms_housekeeping_checklists')->where('business_id', $business)->whereIn('id',$latest)->orderByDesc('id')->get();
+        $revisions=DB::table('hms_housekeeping_checklists')->where('business_id',$business)->orderByDesc('id')->limit(100)->get();
+        $history=\Illuminate\Support\Facades\Schema::hasTable('hms_housekeeping_operations_audit')
+            ? DB::table('hms_housekeeping_operations_audit')->where('business_id',$business)->whereIn('action',['options','inspection_policy','checklist_revision'])->orderByDesc('id')->paginate(20,['*'],'history_page')->withQueryString()
+            : new \Illuminate\Pagination\LengthAwarePaginator([],0,20,1,['path'=>$request->url(),'pageName'=>'history_page']);
+        $policyHistory=DB::table('hms_housekeeping_policy_histories')->where('business_id',$business)->orderByDesc('id')->limit(20)->get();
+        $staff=\App\User::withTrashed()->where('business_id',$business)->get(['id','first_name','last_name','username'])->keyBy('id');
         $types = HmsRoomType::where('business_id', $business)->get();
-        return response()->view('hms::housekeeping.inspections.settings', compact('policy', 'templates', 'types'))->header('Cache-Control', 'no-store, private');
+        $options = app(\Modules\Hms\Services\HousekeepingOptions::class)->get($business);
+        return response()->view('hms::housekeeping.inspections.settings', compact('policy', 'templates', 'types','options','history','policyHistory','revisions','staff'))->header('Cache-Control', 'no-store, private');
     }
 
     public function saveSettings(Request $request, HousekeepingInspectionService $inspections)
     {
+        app(HousekeepingService::class)->authorize($request->user(),$request->session()->get('user.business_id'),'hms.housekeeping_settings');
+        $request->validate(['reason'=>'required|string|max:2000']);
         $inspections->savePolicy($request->user(), $request->session()->get('user.business_id'), $request->all());
         return redirect()->route('hms.housekeeping.settings')->with('status', ['success' => true, 'msg' => __('hms::lang.hk_saved')]);
     }
 
     public function saveChecklist(Request $request, HousekeepingInspectionService $inspections)
     {
+        app(HousekeepingService::class)->authorize($request->user(),$request->session()->get('user.business_id'),'hms.housekeeping_settings');
+        $request->validate(['reason'=>'required|string|max:2000']);
         $inspections->saveChecklist($request->user(), $request->session()->get('user.business_id'), $request->all());
         return redirect()->route('hms.housekeeping.settings')->with('status', ['success' => true, 'msg' => __('hms::lang.hk_saved')]);
     }

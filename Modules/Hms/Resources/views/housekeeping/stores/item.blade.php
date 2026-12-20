@@ -9,6 +9,13 @@
 @endphp
 <section class="content-header"><h1 class="tw-text-xl md:tw-text-3xl tw-font-bold tw-text-black">{{ $item->variation->product->name }} · {{ $item->location->name }}</h1></section>
 <section class="content">
+@if($tab==='stock')
+@can('hms.supplies_manage')
+@component('components.widget',['title'=>__('hms::lang.hs_minimum')])
+<form method="post" action="{{ route('hms.housekeeping.stock.minimum',$item->id) }}">@csrf<input type="hidden" name="version" value="{{ $item->version }}"><div class="form-group"><label for="minimum_qty">@lang('hms::lang.hs_minimum')</label><input id="minimum_qty" name="minimum_qty" type="number" min="0" max="999999999" step="0.0001" class="form-control" value="{{ $item->minimum_qty }}" required></div><div class="form-group"><label for="minimum-reason">@lang('hms::lang.hk_reason')</label><input id="minimum-reason" name="reason" class="form-control" maxlength="2000" required></div><button class="tw-dw-btn tw-dw-btn-outline tw-dw-btn-primary tw-rounded-full">@lang('hms::lang.hk_save')</button></form>
+@endcomponent
+@endcan
+@endif
 @if($errors->any())<div class="alert alert-danger">{{ $errors->first() }}</div>@endif
 <div class="alert alert-info">@lang('hms::lang.hs_native_help')</div>
 <ul class="nav nav-tabs tw-mb-4">@foreach(['stock','issue','laundry','disposal','history'] as $page)<li class="{{ $page === $tab ? 'active' : '' }}"><a href="{{ route('hms.housekeeping.stock.show', ['item'=>$item->id, 'tab'=>$page]) }}">@lang('hms::lang.hs_tab_'.$page)</a></li>@endforeach</ul>

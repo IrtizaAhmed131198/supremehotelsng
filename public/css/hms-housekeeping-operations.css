@@ -1,0 +1,7 @@
+.hk-operations .tw-dw-btn { min-height:44px; max-width:100%; white-space:normal; }
+.hk-operations .table-responsive { position:relative; max-width:100%; overflow-x:auto; }
+.hk-operations .form-control { min-width:0; max-width:100%; }
+.hk-operations .form-group > label { display:block; }
+.hk-operations .label { white-space:normal; overflow-wrap:anywhere; }
+.hk-operations details { margin-bottom:12px; }
+.hk-operations summary { cursor:pointer; padding:10px 0; font-weight:bold; }

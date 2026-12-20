@@ -172,5 +172,6 @@ class HmsServiceTicketService
     private function audit($ticket, $actor, $action, $before, $notes): void
     {
         DB::table('hms_service_ticket_histories')->insert(['business_id' => $ticket->business_id, 'ticket_id' => $ticket->id, 'actor_id' => $actor->id, 'action' => $action, 'before' => $before ? json_encode($before) : null, 'after' => json_encode($ticket->toArray()), 'notes' => $notes, 'created_at' => now()]);
+        app(HousekeepingAlerts::class)->record($ticket->business_id,$ticket->kind,$ticket->id,$ticket->version,$action,$ticket->reference);
     }
 }

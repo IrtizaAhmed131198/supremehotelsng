@@ -15,6 +15,8 @@ class Kernel extends ConsoleKernel
      */
     protected function schedule(Schedule $schedule)
     {
+        $schedule->command('hms:deliver-housekeeping-alerts')->everyMinute()->withoutOverlapping();
+        $schedule->command('hms:deliver-pool-alerts')->everyMinute()->withoutOverlapping();
         $env = config('app.env');
         $email = config('mail.username');
 

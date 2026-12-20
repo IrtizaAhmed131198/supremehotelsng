@@ -19,11 +19,26 @@
 
             <!-- Collect the nav links, forms, and other content for toggling -->
             <div class="collapse navbar-collapse" id="bs-example-navbar-collapse-1">
-                @canany(['hms.housekeeping_view', 'hms.housekeeping_tasks_all', 'hms.housekeeping_tasks_own', 'hms.housekeeping_inspect', 'hms.housekeeping_settings', 'hms.requests_view', 'hms.requests_all', 'hms.maintenance_view', 'hms.maintenance_all', 'hms.supplies_view', 'hms.lost_found_view'])
+                @can('hms.pool_view')
+                <ul class="nav navbar-nav"><li class="dropdown {{ request()->segment(2) === 'pool' ? 'active' : '' }}">
+                    <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" aria-haspopup="true" aria-expanded="false">@lang('hms::lang.pool') <span class="caret"></span></a>
+                    <ul class="dropdown-menu">
+                        <li><a href="{{ route('hms.pool.index') }}">@lang('hms::lang.pool_dashboard')</a></li>
+                        <li><a href="{{ route('hms.pool.calendar') }}">@lang('hms::lang.pool_calendar')</a></li>
+                        @canany(['hms.pool_safety','hms.pool_incidents','hms.pool_release','hms.pool_closures','hms.pool_settings'])<li><a href="{{ route('hms.pool.safety') }}">Operations &amp; Safety</a></li>@endcanany
+                        @can('hms.pool_reports')<li><a href="{{ route('hms.pool.reports') }}">Pool Reports</a></li>@endcan
+                        @can('hms.pool_reception')<li><a href="{{ route('hms.pool.reception') }}">Pool Reception &amp; Check-in</a></li>@endcan
+                        @can('hms.pool_book')<li><a href="{{ route('hms.pool.create') }}">@lang('hms::lang.pool_new')</a></li>@endcan
+                        @can('hms.pool_settings')<li><a href="{{ route('hms.pool.settings') }}">@lang('hms::lang.pool_settings')</a></li>@endcan
+                    </ul>
+                </li></ul>
+                @endcan
+                @canany(['hms.housekeeping_view', 'hms.housekeeping_tasks_all', 'hms.housekeeping_tasks_own', 'hms.housekeeping_inspect', 'hms.housekeeping_settings', 'hms.requests_view', 'hms.requests_all', 'hms.maintenance_view', 'hms.maintenance_all', 'hms.supplies_view', 'hms.lost_found_view','hms.housekeeping_reports','hms.housekeeping_qr_manage'])
                 <ul class="nav navbar-nav">
                     <li class="dropdown {{ request()->segment(2) === 'housekeeping' ? 'active' : '' }}">
                         <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" aria-haspopup="true" aria-expanded="false">@lang('hms::lang.housekeeping') <span class="caret"></span></a>
                         <ul class="dropdown-menu">
+                            @can('hms.housekeeping_view')<li><a href="{{ route('hms.housekeeping.dashboard') }}">@lang('hms::lang.ho_dashboard')</a></li>@endcan
                             @can('hms.housekeeping_view')<li><a href="{{ route('hms.housekeeping.board') }}">@lang('hms::lang.hk_board')</a></li>@endcan
                             @can('hms.housekeeping_tasks_all')<li><a href="{{ route('hms.housekeeping.tasks.index') }}">@lang('hms::lang.hk_tasks')</a></li>@endcan
                             @can('hms.housekeeping_tasks_own')<li><a href="{{ route('hms.housekeeping.tasks.mine') }}">@lang('hms::lang.hk_my_tasks')</a></li>@endcan
@@ -33,6 +48,8 @@
                             @canany(['hms.maintenance_view', 'hms.maintenance_all'])<li><a href="{{ route('hms.housekeeping.tickets.index', ['kind' => 'maintenance']) }}">@lang('hms::lang.hk_maintenance')</a></li>@endcanany
                             @can('hms.supplies_view')<li><a href="{{ route('hms.housekeeping.stock.index') }}">@lang('hms::lang.hs_title')</a></li>@endcan
                             @can('hms.lost_found_view')<li><a href="{{ route('hms.housekeeping.lost.index') }}">@lang('hms::lang.hl_title')</a></li>@endcan
+                            @can('hms.housekeeping_reports')<li><a href="{{ route('hms.housekeeping.reports') }}">@lang('hms::lang.hr_title')</a></li>@endcan
+                            @can('hms.housekeeping_qr_manage')<li><a href="{{ route('hms.housekeeping.qr.labels') }}">@lang('hms::lang.ho_labels')</a></li>@endcan
                         </ul>
                     </li>
                 </ul>

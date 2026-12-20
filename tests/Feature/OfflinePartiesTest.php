@@ -18,7 +18,10 @@ class OfflinePartiesTest extends TestCase
         DB::connection()->getPdo()->sqliteCreateFunction('IF', fn ($condition, $yes, $no) => $condition ? $yes : $no, 3);
         DB::connection()->getPdo()->sqliteCreateFunction('CONCAT', fn (...$parts) => implode('', $parts));
         Schema::create('system', function (Blueprint $t) { $t->increments('id'); $t->string('key'); $t->text('value')->nullable(); });
-        Schema::create('business', function (Blueprint $t) { $t->increments('id'); $t->boolean('is_active')->default(true); $t->text('ref_no_prefixes')->nullable(); $t->timestamps(); });
+        Schema::create('business', function (Blueprint $t) { $t->increments('id'); $t->boolean('is_active')->default(true); $t->unsignedInteger('currency_id')->default(1); $t->text('ref_no_prefixes')->nullable(); $t->timestamps(); });
+        // SetSessionData refreshes currency on every request, including prepared sessions.
+        Schema::create('currencies',function(Blueprint $t){$t->id();$t->string('code');$t->string('symbol');$t->string('thousand_separator');$t->string('decimal_separator');});
+        DB::table('currencies')->insert(['id'=>1,'code'=>'NGN','symbol'=>'N','thousand_separator'=>',','decimal_separator'=>'.']);
         Schema::create('business_locations', function (Blueprint $t) { $t->increments('id'); $t->integer('business_id'); $t->string('name'); $t->string('location_id')->nullable(); $t->boolean('is_active')->default(true); foreach (['receipt_printer_type', 'selling_price_group_id', 'default_payment_accounts', 'invoice_scheme_id', 'invoice_layout_id', 'sale_invoice_scheme_id'] as $field) $t->string($field)->nullable(); });
         Schema::create('customer_groups', function (Blueprint $t) { $t->increments('id'); $t->integer('business_id'); $t->integer('created_by'); $t->string('name'); $t->decimal('amount')->default(0); $t->string('price_calculation_type'); $t->integer('selling_price_group_id')->nullable(); $t->timestamps(); });
         Schema::create('selling_price_groups', function (Blueprint $t) { $t->increments('id'); $t->integer('business_id'); $t->string('name'); $t->boolean('is_active')->default(true); $t->softDeletes(); });

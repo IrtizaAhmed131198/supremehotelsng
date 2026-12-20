@@ -2,6 +2,6 @@
 
 return [
     'name' => 'Hms',
-    'module_version' => '2.6',
+    'module_version' => '3.0',
     'pid' => '18',
 ];

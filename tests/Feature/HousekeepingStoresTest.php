@@ -140,4 +140,13 @@ class HousekeepingStoresTest extends TestCase
         DB::table('purchase_lines')->where('id',1)->update(['quantity'=>2]);$item=$this->item('consumable');$this->rejected(fn()=>$this->move($item,'consume',3,['from_state'=>'store','lot_id'=>1]),409);
         $this->assertEquals(10,DB::table('variation_location_details')->value('qty_available'));$this->assertSame(0,DB::table('stock_adjustment_lines')->count());
     }
+    public function test_minimum_level_change_is_versioned_and_does_not_post_inventory()
+    {
+        (require base_path('Modules/Hms/Database/Migrations/2026_12_17_000003_create_hms_housekeeping_operations.php'))->up();
+        $item=$this->item('consumable');$r=request();$r->setUserResolver(fn()=>$this->actor);$r->merge(['version'=>1,'minimum_qty'=>4,'reason'=>'Replenishment level reviewed']);
+        $c=new \Modules\Hms\Http\Controllers\HousekeepingOperationsController();$c->minimum($r,app(HmsSupplyService::class),app(\Modules\Hms\Services\HousekeepingOptions::class),$item->id);
+        $this->assertEquals(4,$item->fresh()->minimum_qty);$this->assertSame(2,$item->fresh()->version);$this->assertSame(1,DB::table('hms_housekeeping_operations_audit')->count());
+        $this->assertEquals(10,DB::table('variation_location_details')->value('qty_available'));$this->assertSame(1,Transaction::count());
+        $this->rejected(fn()=>$c->minimum($r,app(HmsSupplyService::class),app(\Modules\Hms\Services\HousekeepingOptions::class),$item->id),409);
+    }
 }

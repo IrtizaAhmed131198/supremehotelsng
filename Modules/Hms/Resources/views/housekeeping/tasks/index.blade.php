@@ -4,6 +4,7 @@
 @include('hms::layouts.nav')
 <section class="content-header"><h1 class="tw-text-xl md:tw-text-3xl tw-font-bold tw-text-black">@lang('hms::lang.'.($mine ? 'hk_my_tasks' : 'hk_tasks'))</h1></section>
 <section class="content">
+    @if($mine)<div class="alert alert-info">@lang('hms::lang.ho_mobile_help')</div>@endif
     @if($errors->any())<div class="alert alert-danger">{{ $errors->first() }}</div>@endif
     @component('components.widget', ['title' => __('hms::lang.hk_filter'), 'icon' => '<i class="fa fa-filter" aria-hidden="true"></i>'])
     <form method="get">

@@ -52,7 +52,8 @@ class HousekeepingTaskController extends Controller
         $rooms = $rooms->rooms($businessId)->with('roomType.floor')->orderBy('room_number')->get();
         $staff = $request->user()->can('hms.housekeeping_tasks_assign') ? $this->eligibleStaff($service, $businessId) : collect();
         $creationKey = (string) Str::uuid();
-        return response()->view('hms::housekeeping.tasks.create', compact('rooms', 'staff', 'creationKey'))->header('Cache-Control', 'no-store, private');
+        $options = app(\Modules\Hms\Services\HousekeepingOptions::class)->get($businessId);
+        return response()->view('hms::housekeeping.tasks.create', compact('rooms', 'staff', 'creationKey','options'))->header('Cache-Control', 'no-store, private');
     }
 
     private function eligibleStaff($service, $businessId)

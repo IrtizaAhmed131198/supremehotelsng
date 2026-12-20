@@ -70,6 +70,8 @@ class HousekeepingTaskService
                 abort_unless($existingIds === $ids && $existing->every(fn ($task) => $task->created_by == $actor->id && $task->type === $input['type'] && $task->priority === $input['priority'] && $task->due_at->format('Y-m-d\TH:i') === $input['due_at'] && (int)$task->expected_minutes === (int)($input['expected_minutes'] ?? 0) && (string)$task->instructions === (string)($input['instructions'] ?? '') && (int)$task->assignee_id === (int)($input['assignee_id'] ?? 0)), 409, __('hms::lang.hk_conflict'));
                 return $existing;
             }
+            $options = app(HousekeepingOptions::class)->get($businessId);
+            abort_unless(in_array($input['type'], $options['task_types']) && in_array($input['priority'], $options['priorities']), 422, __('hms::lang.ho_disabled_choice'));
             $tasks = collect();
             foreach ($rooms as $room) {
                 abort_if(HmsHousekeepingTask::where('business_id', $businessId)->where('hms_room_id', $room->id)->whereIn('status', self::OPEN)->exists(), 422, __('hms::lang.hk_task_room_busy'));
@@ -182,6 +184,7 @@ class HousekeepingTaskService
     public function audit($task, $actor, $action, $before, $notes): void
     {
         DB::table('hms_housekeeping_task_histories')->insert(['business_id' => $task->business_id, 'task_id' => $task->id, 'actor_id' => $actor->id, 'action' => $action, 'before' => $before ? json_encode($before) : null, 'after' => json_encode($task->toArray()), 'notes' => $notes, 'created_at' => now()]);
+        app(HousekeepingAlerts::class)->record($task->business_id,'task',$task->id,$task->version,$action,$task->reference);
     }
 
     public function roomState($task, $actor, $status): void

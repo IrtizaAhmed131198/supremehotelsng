@@ -23,6 +23,27 @@ class DataController extends Controller
     public function user_permissions()
     {
         return [
+            ['value'=>'hms.pool_view','label'=>__('hms::lang.pool_dashboard'),'default'=>false],
+            ['value'=>'hms.pool_safety','label'=>'Pool checks and safety logs','default'=>false],
+            ['value'=>'hms.pool_incidents','label'=>'Pool private incidents','default'=>false],
+            ['value'=>'hms.pool_incident_resolve','label'=>'Pool incident resolution','default'=>false],
+            ['value'=>'hms.pool_closures','label'=>'Pool closures and immediate safety holds','default'=>false],
+            ['value'=>'hms.pool_release','label'=>'Pool supervisor inspection and release','default'=>false],
+            ['value'=>'hms.pool_reports','label'=>'Pool operational reports','default'=>false],
+            ['value'=>'hms.pool_financial_reports','label'=>'Pool financial reports','default'=>false],
+            ['value'=>'hms.pool_export','label'=>'Pool report exports','default'=>false],
+            ['value'=>'hms.pool_reception','label'=>'Pool admission, exits and no-shows','default'=>false],
+            ['value'=>'hms.pool_collect','label'=>'Pool payment collection','default'=>false],
+            ['value'=>'hms.pool_room_charge','label'=>'Pool charge to active guest stay','default'=>false],
+            ['value'=>'hms.pool_cancel','label'=>'Pool cancellation / charge disposition','default'=>false],
+            ['value'=>'hms.pool_refund','label'=>'Pool credit and refund approval','default'=>false],
+            ['value'=>'hms.pool_reschedule','label'=>'Pool reservation rescheduling','default'=>false],
+            ['value'=>'hms.pool_book','label'=>__('hms::lang.pool_new'),'default'=>false],
+            ['value'=>'hms.pool_settings','label'=>__('hms::lang.pool_settings'),'default'=>false],
+            ['value'=>'hms.housekeeping_reports','label'=>__('hms::lang.hr_title'),'default'=>false],
+            ['value'=>'hms.housekeeping_export','label'=>__('hms::lang.hr_export_permission'),'default'=>false],
+            ['value'=>'hms.housekeeping_qr','label'=>__('hms::lang.ho_room_qr'),'default'=>false],
+            ['value'=>'hms.housekeeping_qr_manage','label'=>__('hms::lang.ho_labels'),'default'=>false],
             ['value'=>'hms.supplies_view','label'=>__('hms::lang.hs_perm_view'),'default'=>false],
             ['value'=>'hms.supplies_manage','label'=>__('hms::lang.hs_perm_manage'),'default'=>false],
             ['value'=>'hms.supplies_move','label'=>__('hms::lang.hs_perm_move'),'default'=>false],
@@ -273,6 +294,9 @@ class DataController extends Controller
                     ['hms.maintenance_view', 'hms.housekeeping.tickets.index', ['kind' => 'maintenance']],
                     ['hms.supplies_view', 'hms.housekeeping.stock.index', []],
                     ['hms.lost_found_view', 'hms.housekeeping.lost.index', []],
+                    ['hms.housekeeping_reports', 'hms.housekeeping.reports', []],
+                    ['hms.housekeeping_qr_manage', 'hms.housekeeping.qr.labels', []],
+                    ['hms.pool_view', 'hms.pool.index', []],
                 ] as [$permission, $route, $parameters]) {
                     if (auth()->user()->can($permission)) { $landing = route($route, $parameters); break; }
                 }

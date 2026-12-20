@@ -15,7 +15,36 @@ use Illuminate\Support\Facades\Route;
 
 
 Route::middleware(['web', 'SetSessionData', 'auth', 'language', 'timezone', 'AdminSidebarMenu'])->prefix('hms')->group(function () {
+    Route::get('/pool', [Modules\Hms\Http\Controllers\PoolController::class, 'index'])->name('hms.pool.index');
+    Route::get('/pool/safety', [Modules\Hms\Http\Controllers\PoolOperationsController::class, 'safety'])->name('hms.pool.safety');
+    Route::post('/pool/facilities/{facility}/safety/{action}', [Modules\Hms\Http\Controllers\PoolOperationsController::class, 'mutate'])->whereNumber('facility')->where('action','checklist|log|incident|resolve|hold|closure|release_hold|release_closure')->name('hms.pool.safety.mutate');
+    Route::get('/pool/reports', [Modules\Hms\Http\Controllers\PoolOperationsController::class, 'reports'])->name('hms.pool.reports');
+    Route::get('/pool/reports/export/{format}', [Modules\Hms\Http\Controllers\PoolOperationsController::class, 'export'])->where('format','pdf|xlsx')->name('hms.pool.reports.export');
+    Route::get('/pool/alerts/{event}', [Modules\Hms\Http\Controllers\PoolOperationsController::class, 'alert'])->whereNumber('event')->name('hms.pool.alert');
+    Route::get('/pool/reception', [Modules\Hms\Http\Controllers\PoolController::class, 'reception'])->name('hms.pool.reception');
+    Route::post('/pool/reservations/{booking}/actions', [Modules\Hms\Http\Controllers\PoolController::class, 'operate'])->whereNumber('booking')->name('hms.pool.operate');
+    Route::get('/pool/reservations/{booking}/receipts/{operation}', [Modules\Hms\Http\Controllers\PoolController::class, 'receipt'])->whereNumber(['booking','operation'])->name('hms.pool.receipt');
+    Route::get('/pool/calendar', [Modules\Hms\Http\Controllers\PoolController::class, 'index'])->name('hms.pool.calendar');
+    Route::get('/pool/settings', [Modules\Hms\Http\Controllers\PoolController::class, 'settings'])->name('hms.pool.settings');
+    Route::post('/pool/settings', [Modules\Hms\Http\Controllers\PoolController::class, 'save'])->name('hms.pool.settings.save');
+    Route::post('/pool/facilities/{facility}/rates', [Modules\Hms\Http\Controllers\PoolController::class, 'rate'])->whereNumber('facility')->name('hms.pool.rates');
+    Route::post('/pool/facilities/{facility}/rates/disable', [Modules\Hms\Http\Controllers\PoolController::class, 'disable'])->whereNumber('facility')->name('hms.pool.rates.disable');
+    Route::post('/pool/facilities/{facility}/closures', [Modules\Hms\Http\Controllers\PoolController::class, 'closure'])->whereNumber('facility')->name('hms.pool.closures');
+    Route::get('/pool/reservations/create', [Modules\Hms\Http\Controllers\PoolController::class, 'create'])->name('hms.pool.create');
+    Route::get('/pool/guests', [Modules\Hms\Http\Controllers\PoolController::class, 'guests'])->name('hms.pool.guests');
+    Route::post('/pool/quote', [Modules\Hms\Http\Controllers\PoolController::class, 'quote'])->name('hms.pool.quote');
+    Route::post('/pool/reservations', [Modules\Hms\Http\Controllers\PoolController::class, 'store'])->name('hms.pool.store');
+    Route::get('/pool/reservations/{booking}', [Modules\Hms\Http\Controllers\PoolController::class, 'show'])->whereNumber('booking')->name('hms.pool.show');
     Route::get('/housekeeping', [Modules\Hms\Http\Controllers\HousekeepingController::class, 'index'])->name('hms.housekeeping.board');
+    Route::get('/housekeeping/dashboard', [Modules\Hms\Http\Controllers\HousekeepingOperationsController::class, 'dashboard'])->name('hms.housekeeping.dashboard');
+    Route::get('/housekeeping/reports', [Modules\Hms\Http\Controllers\HousekeepingOperationsController::class, 'reports'])->name('hms.housekeeping.reports');
+    Route::get('/housekeeping/reports/export/{format}', [Modules\Hms\Http\Controllers\HousekeepingOperationsController::class, 'export'])->where('format','pdf|xlsx')->name('hms.housekeeping.reports.export');
+    Route::post('/housekeeping/options', [Modules\Hms\Http\Controllers\HousekeepingOperationsController::class, 'options'])->name('hms.housekeeping.options');
+    Route::get('/housekeeping/alerts/{event}', [Modules\Hms\Http\Controllers\HousekeepingOperationsController::class, 'alert'])->whereNumber('event')->name('hms.housekeeping.alert');
+    Route::get('/housekeeping/qr/labels', [Modules\Hms\Http\Controllers\HousekeepingOperationsController::class, 'labels'])->name('hms.housekeeping.qr.labels');
+    Route::post('/housekeeping/qr/labels', [Modules\Hms\Http\Controllers\HousekeepingOperationsController::class, 'generate'])->name('hms.housekeeping.qr.generate');
+    Route::get('/housekeeping/qr/room/{token}', [Modules\Hms\Http\Controllers\HousekeepingOperationsController::class, 'room'])->whereUuid('token')->name('hms.housekeeping.qr.room');
+    Route::post('/housekeeping/stock/{item}/minimum', [Modules\Hms\Http\Controllers\HousekeepingOperationsController::class, 'minimum'])->whereNumber('item')->name('hms.housekeeping.stock.minimum');
     Route::get('/housekeeping/stock', [Modules\Hms\Http\Controllers\HousekeepingStoresController::class, 'stock'])->name('hms.housekeeping.stock.index');
     Route::post('/housekeeping/stock', [Modules\Hms\Http\Controllers\HousekeepingStoresController::class, 'setup'])->name('hms.housekeeping.stock.setup');
     Route::get('/housekeeping/stock/{item}', [Modules\Hms\Http\Controllers\HousekeepingStoresController::class, 'item'])->whereNumber('item')->name('hms.housekeeping.stock.show');
