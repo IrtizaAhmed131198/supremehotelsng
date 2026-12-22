@@ -33,6 +33,17 @@
                     </ul>
                 </li></ul>
                 @endcan
+                @can('hms.photography_view')
+                <ul class="nav navbar-nav"><li class="dropdown {{ request()->segment(2) === 'photography' ? 'active' : '' }}">
+                    <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" aria-haspopup="true" aria-expanded="false">Photography &amp; Video <span class="caret"></span></a>
+                    <ul class="dropdown-menu">
+                        <li><a href="{{ route('hms.photography.index') }}">Dashboard &amp; Bookings</a></li>
+                        <li><a href="{{ route('hms.photography.calendar') }}">Venue Calendar</a></li>
+                        @can('hms.photography_book')<li><a href="{{ route('hms.photography.create') }}">New Booking</a></li>@endcan
+                        @can('hms.photography_settings')<li><a href="{{ route('hms.photography.settings') }}">Photography Settings</a></li>@endcan
+                    </ul>
+                </li></ul>
+                @endcan
                 @canany(['hms.housekeeping_view', 'hms.housekeeping_tasks_all', 'hms.housekeeping_tasks_own', 'hms.housekeeping_inspect', 'hms.housekeeping_settings', 'hms.requests_view', 'hms.requests_all', 'hms.maintenance_view', 'hms.maintenance_all', 'hms.supplies_view', 'hms.lost_found_view','hms.housekeeping_reports','hms.housekeeping_qr_manage'])
                 <ul class="nav navbar-nav">
                     <li class="dropdown {{ request()->segment(2) === 'housekeeping' ? 'active' : '' }}">

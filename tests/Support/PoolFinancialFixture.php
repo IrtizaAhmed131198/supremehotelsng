@@ -31,5 +31,10 @@ class PoolFinancialFixture
         Schema::create('hms_booking_lines',function(Blueprint $t){$t->id();$t->integer('transaction_id');$t->integer('hms_room_id');});DB::table('hms_booking_lines')->insert(['transaction_id'=>1,'hms_room_id'=>1]);
         Schema::create('hms_folio_receipts',function(Blueprint $t){$t->id();$t->integer('business_id');$t->integer('booking_id');$t->uuid('operation_id');$t->string('fingerprint');$t->text('result');$t->timestamps();});
         if(DB::getDriverName()==='sqlite')DB::connection()->getPdo()->sqliteCreateFunction('IF',fn($c,$yes,$no)=>$c?$yes:$no,3);
+        // Other isolated suites use narrower native tables in the same PHP process.
+        // Eloquent caches guardable columns by model class, not by connection/schema.
+        // Re-read this fixture's real columns before creating native Pool sales.
+        $columns=new \ReflectionProperty(\Illuminate\Database\Eloquent\Model::class,'guardableColumns');
+        $columns->setAccessible(true);$columns->setValue(null,[]);
     }
 }

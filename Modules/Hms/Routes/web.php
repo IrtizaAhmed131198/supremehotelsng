@@ -15,6 +15,16 @@ use Illuminate\Support\Facades\Route;
 
 
 Route::middleware(['web', 'SetSessionData', 'auth', 'language', 'timezone', 'AdminSidebarMenu'])->prefix('hms')->group(function () {
+    Route::get('/photography', [Modules\Hms\Http\Controllers\PhotographyController::class, 'index'])->name('hms.photography.index');
+    Route::get('/photography/calendar', [Modules\Hms\Http\Controllers\PhotographyController::class, 'index'])->name('hms.photography.calendar');
+    Route::get('/photography/settings', [Modules\Hms\Http\Controllers\PhotographyController::class, 'settings'])->name('hms.photography.settings');
+    Route::post('/photography/settings/{kind}', [Modules\Hms\Http\Controllers\PhotographyController::class, 'save'])->where('kind','category|venue|rate|exemption')->name('hms.photography.settings.save');
+    Route::post('/photography/settings/{kind}/{setting}/disable', [Modules\Hms\Http\Controllers\PhotographyController::class, 'disable'])->where('kind','rate|exemption')->whereNumber('setting')->name('hms.photography.settings.disable');
+    Route::get('/photography/bookings/create', [Modules\Hms\Http\Controllers\PhotographyController::class, 'create'])->name('hms.photography.create');
+    Route::get('/photography/guests', [Modules\Hms\Http\Controllers\PhotographyController::class, 'guests'])->name('hms.photography.guests');
+    Route::post('/photography/quote', [Modules\Hms\Http\Controllers\PhotographyController::class, 'quote'])->name('hms.photography.quote');
+    Route::post('/photography/bookings', [Modules\Hms\Http\Controllers\PhotographyController::class, 'store'])->name('hms.photography.store');
+    Route::get('/photography/bookings/{booking}', [Modules\Hms\Http\Controllers\PhotographyController::class, 'show'])->whereNumber('booking')->name('hms.photography.show');
     Route::get('/pool', [Modules\Hms\Http\Controllers\PoolController::class, 'index'])->name('hms.pool.index');
     Route::get('/pool/safety', [Modules\Hms\Http\Controllers\PoolOperationsController::class, 'safety'])->name('hms.pool.safety');
     Route::post('/pool/facilities/{facility}/safety/{action}', [Modules\Hms\Http\Controllers\PoolOperationsController::class, 'mutate'])->whereNumber('facility')->where('action','checklist|log|incident|resolve|hold|closure|release_hold|release_closure')->name('hms.pool.safety.mutate');

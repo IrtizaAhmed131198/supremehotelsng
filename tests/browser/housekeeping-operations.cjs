@@ -10,7 +10,9 @@ const fs = require('node:fs'), assert = require('node:assert/strict');
     await send('Page.enable'); await send('Runtime.enable');
     const results = [];
     try {
-        const pages = process.argv.includes('--housekeeping')
+        const pages = process.argv.includes('--photography')
+            ? ['photo-index','photo-calendar','photo-create','photo-show','photo-settings-category','photo-settings-venue','photo-settings-rate','photo-settings-exemption'].flatMap(page=>[[page,1440,1100,false],[page,390,844,true]])
+            : process.argv.includes('--housekeeping')
             ? ['reports','hk-settings'].flatMap(page=>[[page,1440,1100,false],[page,390,844,true]])
             : process.argv.includes('--pool')
             ? ['pool-index','pool-settings','pool-create','pool-show','pool-reception','pool-receipt','pool-safety','pool-reports'].flatMap(page => [[page,1440,1100,false],[page,390,844,true]])
@@ -63,7 +65,28 @@ const fs = require('node:fs'), assert = require('node:assert/strict');
                 })()`), 'Pool quote/search flow or stale quote invalidation failed');
                 if(mobile)assert.ok(await evaluate('document.getElementById("pool-quote").getBoundingClientRect().height>=44'));
             }
-            const capture = await send('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(`storage/app/housekeeping-browser/${page}${(process.argv.includes('--pool')||process.argv.includes('--housekeeping')) && mobile ? '-mobile' : ''}.png`, Buffer.from(capture.data,'base64'));
+            if(page==='photo-create')assert.ok(await evaluate(`(async()=>{
+                const form=document.getElementById('photo-booking'),save=document.getElementById('photo-save'),token=form.elements.quote_token;
+                if(!save.disabled)return false;
+                let resolveQuote;
+                window.fetch=async(url,config)=>String(url).includes('guests')
+                    ? {ok:true,json:async()=>({contacts:[{id:1,name:'Browser fixture guest'}],stays:[]})}
+                    : new Promise(resolve=>{resolveQuote=()=>resolve({ok:true,json:async()=>({token:'a'.repeat(64),snapshot:{currency:{code:'NGN'},total:'150.1500',deposit:'50.0000',minutes:60,approval_required:false,lines:[{venue:{name:'Garden'},rate:{name:'Standard mobile'},base:'100',extras:'30',waiver:'0',service:'6.5',tax:'13.65',total:'150.1500'}]}})});});
+                document.getElementById('photo-find').click();await new Promise(r=>setTimeout(r,0));
+                form.elements.contact_id.value='1';form.elements.contact_id.dispatchEvent(new Event('change',{bubbles:true}));
+                form.elements.category_id.selectedIndex=1;form.elements.activity.value='Family photographs';
+                form.elements.starts_at.value='2026-12-21T10:00';form.elements.ends_at.value='2026-12-21T11:00';
+                form.elements.people.value='2';form.elements.crew.value='1';form.elements.policy_ack.checked=true;
+                form.querySelector('[name="venue_ids[]"]').checked=true;
+                document.getElementById('photo-review').click();resolveQuote();await new Promise(r=>setTimeout(r,0));
+                if(save.disabled || !token.value || !document.getElementById('photo-quote').textContent.includes('150.1500'))return false;
+                form.elements.people.value='3';form.elements.people.dispatchEvent(new Event('input',{bubbles:true}));
+                if(!save.disabled || token.value)return false;
+                document.getElementById('photo-review').click();form.elements.people.value='4';form.elements.people.dispatchEvent(new Event('input',{bubbles:true}));
+                resolveQuote();await new Promise(r=>setTimeout(r,0));
+                return save.disabled&&!token.value&&document.getElementById('photo-feedback').textContent.includes('changed');
+            })()`),'Photography quote flow, stale quote invalidation or in-flight edit handling failed');
+            const capture = await send('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(`storage/app/housekeeping-browser/${page}${(process.argv.includes('--pool')||process.argv.includes('--housekeeping')||process.argv.includes('--photography')) && mobile ? '-mobile' : ''}.png`, Buffer.from(capture.data,'base64'));
             results.push({ page, ...layout });
         }
         process.stdout.write(JSON.stringify(results,null,2)+'\n');

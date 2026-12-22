@@ -4,7 +4,7 @@ const fixtureRoot = path.resolve('storage/app/housekeeping-browser'), assetRoot 
 http.createServer((req, res) => {
     if (req.method !== 'GET') { res.writeHead(405); return res.end('Read-only fixture'); }
     const url = new URL(req.url, 'http://127.0.0.1:9357');
-    const fixture = url.pathname.match(/^\/(reports|dashboard|labels|mobile-room|hk-settings|pool-index|pool-settings|pool-create|pool-show|pool-reception|pool-receipt|pool-safety|pool-reports)\.html$/);
+    const fixture = url.pathname.match(/^\/(reports|dashboard|labels|mobile-room|hk-settings|pool-index|pool-settings|pool-create|pool-show|pool-reception|pool-receipt|pool-safety|pool-reports|photo-index|photo-calendar|photo-create|photo-show|photo-settings-category|photo-settings-venue|photo-settings-rate|photo-settings-exemption)\.html$/);
     const root = fixture ? fixtureRoot : assetRoot;
     const file = path.resolve(root, fixture ? fixture[1] + '.html' : '.' + decodeURIComponent(url.pathname));
     if (!file.startsWith(root + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile() || /\.php$/i.test(file)) { res.writeHead(404); return res.end('Missing fixture asset'); }

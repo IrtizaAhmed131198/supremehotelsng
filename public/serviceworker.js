@@ -139,7 +139,7 @@ self.addEventListener('fetch', event => {
     const url = new URL(request.url);
     // Room readiness must always come from the server, including older saved room snapshots.
     const relativePath = url.pathname.startsWith(APP_BASE.pathname) ? url.pathname.slice(APP_BASE.pathname.length) : '';
-    if (relativePath === 'hms/room_status' || relativePath.startsWith('hms/housekeeping') || relativePath === 'hms/pool' || relativePath.startsWith('hms/pool/')) return;
+    if (relativePath === 'hms/room_status' || relativePath.startsWith('hms/housekeeping') || relativePath === 'hms/pool' || relativePath.startsWith('hms/pool/') || relativePath === 'hms/photography' || relativePath.startsWith('hms/photography/')) return;
     if (url.origin !== self.location.origin && !offlineDashboardPolicy.isAsset(url.href, APP_BASE.href)) return;
     // A successful logout locks local access even when it originates outside the app UI.
     if (url.href === new URL('logout', APP_BASE).href) {

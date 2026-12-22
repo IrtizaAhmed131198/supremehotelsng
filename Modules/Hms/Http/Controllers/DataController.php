@@ -23,6 +23,9 @@ class DataController extends Controller
     public function user_permissions()
     {
         return [
+            ['value'=>'hms.photography_view','label'=>'Photography dashboard, bookings and calendar','default'=>false],
+            ['value'=>'hms.photography_book','label'=>'Create Photography bookings','default'=>false],
+            ['value'=>'hms.photography_settings','label'=>'Photography categories, venues, pricing and exemptions','default'=>false],
             ['value'=>'hms.pool_view','label'=>__('hms::lang.pool_dashboard'),'default'=>false],
             ['value'=>'hms.pool_safety','label'=>'Pool checks and safety logs','default'=>false],
             ['value'=>'hms.pool_incidents','label'=>'Pool private incidents','default'=>false],
@@ -297,6 +300,7 @@ class DataController extends Controller
                     ['hms.housekeeping_reports', 'hms.housekeeping.reports', []],
                     ['hms.housekeeping_qr_manage', 'hms.housekeeping.qr.labels', []],
                     ['hms.pool_view', 'hms.pool.index', []],
+                    ['hms.photography_view', 'hms.photography.index', []],
                 ] as [$permission, $route, $parameters]) {
                     if (auth()->user()->can($permission)) { $landing = route($route, $parameters); break; }
                 }

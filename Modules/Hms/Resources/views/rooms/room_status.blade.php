@@ -10,7 +10,7 @@
 </section>
 
 <!-- Main content -->
-<section class="content">
+<section class="content room-status-dashboard">
 
     @component('components.widget', ['class' => 'box-primary', 'title' => 'All Rooms'])
 
@@ -103,17 +103,17 @@
                             data-departure="{{ $room->departure_at }}"
                             data-checked-in="{{ $room->is_checked_in ? 1 : 0 }}"
                             data-server-time="{{ \Carbon\Carbon::now()->toIso8601String() }}"
-                            style="font-size:17px;font-weight:800;color:#00e5ff;margin-bottom:12px;">
+                            style="font-size:17px;font-weight:800;color:#fff;margin-bottom:12px;">
                             {{ $room->time_left_human ?? '—' }}
                         </div>
                     @else
-                        <div style="font-size:17px;font-weight:800;color:#00e5ff;margin-bottom:12px;">—</div>
+                        <div style="font-size:17px;font-weight:800;color:#fff;margin-bottom:12px;">—</div>
                     @endif
                     @else
                     <p style="font-size:12px;color:rgba(255,255,255,0.85);margin:0 0 8px 0;">
                         @lang('hms::lang.hk_occupancy') : <strong style="color:#fff;">@lang('hms::lang.hk_vacant')</strong>
                     </p>
-                    <div style="font-size:19px;font-weight:800;color:#00e5ff;margin-bottom:12px;">—</div>
+                    <div style="font-size:19px;font-weight:800;color:#fff;margin-bottom:12px;">—</div>
                     @endif
 
                     <p>@lang('hms::lang.hk_readiness'): <strong>@lang('hms::lang.hk_'.(optional($room->housekeepingState)->status ?? 'unverified'))</strong></p>
@@ -152,6 +152,16 @@
 
 @section('css')
 <style>
+    .room-status-dashboard .room-col .tw-dw-btn {
+        color: #fff !important;
+        border: 1px solid #fff !important;
+        background: transparent !important;
+    }
+    .room-status-dashboard .room-col .tw-dw-btn:hover,
+    .room-status-dashboard .room-col .tw-dw-btn:focus-visible {
+        color: #fff !important;
+        background: rgba(255, 255, 255, 0.16) !important;
+    }
 @media (max-width: 992px) {
     .room-col { width: 50% !important; }
 }
@@ -215,7 +225,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (isCheckedIn) {
                 // Occupied / Checked-in: countdown to departure
                 if (now < departureTime) {
-                    el.style.color = '#00e5ff';
+                    el.style.color = '#fff';
                     el.textContent = formatDiff(departureTime - now);
                 } else {
                     el.style.color = '#ff6b6b';
