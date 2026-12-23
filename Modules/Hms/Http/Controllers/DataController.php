@@ -285,25 +285,6 @@ class DataController extends Controller
         if ($is_hms_enabled) {
             Menu::modify('admin-sidebar-menu', function ($menu) {
                 $landing = action([\Modules\Hms\Http\Controllers\HmsController::class, 'index']);
-                foreach ([
-                    ['hms.housekeeping_view', 'hms.housekeeping.board', []],
-                    ['hms.housekeeping_tasks_all', 'hms.housekeeping.tasks.index', []],
-                    ['hms.housekeeping_tasks_own', 'hms.housekeeping.tasks.mine', []],
-                    ['hms.housekeeping_inspect', 'hms.housekeeping.inspections.index', []],
-                    ['hms.housekeeping_settings', 'hms.housekeeping.settings', []],
-                    ['hms.requests_all', 'hms.housekeeping.tickets.index', ['kind' => 'requests']],
-                    ['hms.requests_view', 'hms.housekeeping.tickets.index', ['kind' => 'requests']],
-                    ['hms.maintenance_all', 'hms.housekeeping.tickets.index', ['kind' => 'maintenance']],
-                    ['hms.maintenance_view', 'hms.housekeeping.tickets.index', ['kind' => 'maintenance']],
-                    ['hms.supplies_view', 'hms.housekeeping.stock.index', []],
-                    ['hms.lost_found_view', 'hms.housekeeping.lost.index', []],
-                    ['hms.housekeeping_reports', 'hms.housekeeping.reports', []],
-                    ['hms.housekeeping_qr_manage', 'hms.housekeeping.qr.labels', []],
-                    ['hms.pool_view', 'hms.pool.index', []],
-                    ['hms.photography_view', 'hms.photography.index', []],
-                ] as [$permission, $route, $parameters]) {
-                    if (auth()->user()->can($permission)) { $landing = route($route, $parameters); break; }
-                }
                 $menu->url(
                     $landing,
                     __('hms::lang.hms'),
@@ -314,8 +295,50 @@ class DataController extends Controller
                         <path d="M14.8 5.2l-11.8 11.8" />
                         <path d="M7 17v4" />
                         <path d="M17 17v4" />
-                        </svg>', 'style' => config('app.env') == 'demo' ? 'background-color: yellow !important;' : '', 'active' => request()->segment(1) == 'hms']
+                        </svg>', 'style' => config('app.env') == 'demo' ? 'background-color: yellow !important;' : '', 'active' => request()->segment(1) == 'hms' && request()->segment(2) !== 'housekeeping']
                 )->order(50);
+
+                $housekeepingLinks = [
+                    [['hms.housekeeping_view'], 'hms.housekeeping.dashboard', [], 'ho_dashboard', 'dashboard'],
+                    [['hms.housekeeping_view'], 'hms.housekeeping.board', [], 'hk_board', ''],
+                    [['hms.housekeeping_tasks_all'], 'hms.housekeeping.tasks.index', [], 'hk_tasks', 'tasks'],
+                    [['hms.housekeeping_tasks_own'], 'hms.housekeeping.tasks.mine', [], 'hk_my_tasks', 'my-tasks'],
+                    [['hms.housekeeping_inspect'], 'hms.housekeeping.inspections.index', [], 'hk_inspections', 'inspections'],
+                    [['hms.housekeeping_settings'], 'hms.housekeeping.settings', [], 'hk_settings', 'settings'],
+                    [['hms.requests_view', 'hms.requests_all'], 'hms.housekeeping.tickets.index', ['kind' => 'requests'], 'hk_requests', 'requests'],
+                    [['hms.maintenance_view', 'hms.maintenance_all'], 'hms.housekeeping.tickets.index', ['kind' => 'maintenance'], 'hk_maintenance', 'maintenance'],
+                    [['hms.supplies_view'], 'hms.housekeeping.stock.index', [], 'hs_title', 'stock'],
+                    [['hms.lost_found_view'], 'hms.housekeeping.lost.index', [], 'hl_title', 'lost-found'],
+                    [['hms.housekeeping_reports'], 'hms.housekeeping.reports', [], 'hr_title', 'reports'],
+                    [['hms.housekeeping_qr_manage'], 'hms.housekeeping.qr.labels', [], 'ho_labels', 'qr'],
+                ];
+                $housekeepingLinks = array_filter($housekeepingLinks, function ($link) {
+                    return auth()->user()->canAny($link[0]);
+                });
+
+                if ($housekeepingLinks) {
+                    $menu->dropdown(
+                        __('hms::lang.housekeeping'),
+                        function ($sub) use ($housekeepingLinks) {
+                            foreach ($housekeepingLinks as [$permissions, $route, $parameters, $label, $path]) {
+                                $active = request()->is('hms/housekeeping'.($path === '' ? '' : '/'.$path));
+                                if ($path !== '') {
+                                    $active = $active || request()->is('hms/housekeeping/'.$path.'/*');
+                                }
+                                if ($path === 'my-tasks' && !auth()->user()->can('hms.housekeeping_tasks_all')) {
+                                    $active = $active || request()->is('hms/housekeeping/tasks/*');
+                                }
+                                $sub->url(route($route, $parameters), __('hms::lang.'.$label), [
+                                    'icon' => '', 'active' => $active,
+                                ]);
+                            }
+                        },
+                        [
+                            'icon' => '<svg xmlns="http://www.w3.org/2000/svg" class="tw-size-5 tw-shrink-0" width="24" height="24" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3h8v4H8z"/><path d="M8 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><path d="m9 14 2 2 4-4"/></svg>',
+                            'active' => request()->segment(1) === 'hms' && request()->segment(2) === 'housekeeping',
+                        ]
+                    )->order(51);
+                }
             });
         }
 
