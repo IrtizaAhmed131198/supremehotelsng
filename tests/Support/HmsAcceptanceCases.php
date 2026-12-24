@@ -8,6 +8,43 @@ use Modules\Hms\Http\Controllers\{HmsController,HmsBookingController,Photography
 
 trait HmsAcceptanceCases
 {
+    public function test_pool_and_photography_sidebar_navigation_respects_roles_and_active_page()
+    {
+        $render=function($name,$path){
+            $r=\Illuminate\Http\Request::create($path);$r->setLaravelSession(app('session.store'));
+            $r->setUserResolver(fn()=>$this->actor);$r->setRouteResolver(fn()=>app('router')->getRoutes()->getByName($name));app()->instance('request',$r);
+            \Menu::create('admin-sidebar-menu',function($menu){});
+            app(\Modules\Hms\Http\Controllers\DataController::class)->modifyAdminMenu();
+            $html=\Menu::render('admin-sidebar-menu','adminltecustom');
+            $dom=new \DOMDocument();@$dom->loadHTML($html);return [$html,new \DOMXPath($dom)];
+        };
+        [$html,$xpath]=$render('hms.photography.settings','/hms/photography/settings');
+        foreach(['index','calendar','create','settings'] as $page)$this->assertStringContainsString(route('hms.photography.'.$page),$html);
+        $this->assertStringNotContainsString(route('hms.pool.index'),$html);
+        $this->assertStringNotContainsString(route('hms.photography.verify'),$html);
+        $selected=$xpath->query('//a[@href="'.route('hms.photography.settings').'"]')->item(0);
+        $this->assertStringContainsString('tw-text-primary-700',$selected->getAttribute('class'));
+        $top=view('hms::layouts.nav')->render();
+        $this->assertStringNotContainsString('dropdown-toggle',$top);
+        foreach(['hms.photography_verify','hms.pool_view','hms.pool_reception','hms.pool_settings','hms.housekeeping_view'] as $p)\Spatie\Permission\Models\Permission::findOrCreate($p,'web');
+        $this->actor->syncPermissions(['hms.photography_verify']);
+        [$html]=$render('hms.photography.verify','/hms/photography/verify');
+        $this->assertStringContainsString('Photography & Video',$html);$this->assertStringContainsString(route('hms.photography.verify'),$html);
+        foreach(['index','settings','create','reports','sessions'] as $page)$this->assertStringNotContainsString('href="'.route('hms.photography.'.$page).'"',$html);
+        $this->actor->syncPermissions(['hms.pool_view']);
+        [$html]=$render('hms.pool.calendar','/hms/pool/calendar');
+        $this->assertStringContainsString(route('hms.pool.calendar'),$html);
+        foreach(['settings','reception','create','reports','safety'] as $page)$this->assertStringNotContainsString(route('hms.pool.'.$page),$html);
+        $this->actor->givePermissionTo(['hms.pool_reception','hms.pool_settings','hms.housekeeping_view']);
+        [$html,$xpath]=$render('hms.pool.reception','/hms/pool/reception');
+        foreach(['reception','settings','safety'] as $page)$this->assertStringContainsString(route('hms.pool.'.$page),$html);
+        $this->assertStringContainsString(route('hms.housekeeping.dashboard'),$html);
+        $selected=$xpath->query('//a[@href="'.route('hms.pool.reception').'"]')->item(0);
+        $this->assertStringContainsString('tw-text-primary-700',$selected->getAttribute('class'));
+        $this->actor->syncPermissions([]);[$html]=$render('hms.pool.index','/hms/pool');
+        $this->assertStringNotContainsString('Photography & Video',$html);$this->assertStringNotContainsString(route('hms.pool.index'),$html);
+    }
+
     public function test_hms_landing_and_legacy_reads_respect_module_roles()
     {
         $nav=app(HmsNavigation::class);

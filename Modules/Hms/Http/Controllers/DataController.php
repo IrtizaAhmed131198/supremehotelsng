@@ -294,7 +294,7 @@ class DataController extends Controller
      */
     public function modifyAdminMenu()
     {
-        $module_util = new ModuleUtil();
+        $module_util = app(ModuleUtil::class);
 
         $business_id = session()->get('user.business_id');
         $is_hms_enabled = (bool) $module_util->hasThePermissionInSubscription($business_id, 'hms_module');
@@ -313,7 +313,7 @@ class DataController extends Controller
                         <path d="M14.8 5.2l-11.8 11.8" />
                         <path d="M7 17v4" />
                         <path d="M17 17v4" />
-                        </svg>', 'style' => config('app.env') == 'demo' ? 'background-color: yellow !important;' : '', 'active' => request()->segment(1) == 'hms' && request()->segment(2) !== 'housekeeping']
+                        </svg>', 'style' => config('app.env') == 'demo' ? 'background-color: yellow !important;' : '', 'active' => request()->segment(1) == 'hms' && !in_array(request()->segment(2), ['housekeeping', 'pool', 'photography'])]
                 )->order(50);
 
                 $housekeepingLinks = [
@@ -356,6 +356,48 @@ class DataController extends Controller
                             'active' => request()->segment(1) === 'hms' && request()->segment(2) === 'housekeeping',
                         ]
                     )->order(51);
+                }
+
+                $activityMenus = [
+                    'pool' => [__('hms::lang.pool'), 52,
+                        '<path d="M4 20c2-2 4 2 6 0s4 2 6 0 4 2 6 0M4 16c2-2 4 2 6 0s4 2 6 0 4 2 6 0M8 13V5a2 2 0 0 1 4 0M16 13V5a2 2 0 0 1 4 0M8 8h8M8 12h8"/>', [
+                        [['hms.pool_view'], 'hms.pool.index', __('hms::lang.pool_dashboard'), ['hms.pool.index', 'hms.pool.show', 'hms.pool.receipt']],
+                        [['hms.pool_view'], 'hms.pool.calendar', __('hms::lang.pool_calendar'), ['hms.pool.calendar']],
+                        [['hms.pool_safety', 'hms.pool_incidents', 'hms.pool_release', 'hms.pool_closures', 'hms.pool_settings'], 'hms.pool.safety', 'Operations & Safety', ['hms.pool.safety*']],
+                        [['hms.pool_reports'], 'hms.pool.reports', 'Pool Reports', ['hms.pool.reports*']],
+                        [['hms.pool_reception'], 'hms.pool.reception', 'Reception & Check-in', ['hms.pool.reception']],
+                        [['hms.pool_book'], 'hms.pool.create', __('hms::lang.pool_new'), ['hms.pool.create']],
+                        [['hms.pool_settings'], 'hms.pool.settings', __('hms::lang.pool_settings'), ['hms.pool.settings*']],
+                    ]],
+                    'photography' => ['Photography & Video', 53,
+                        '<path d="M8 5l2-2h4l2 2h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><circle cx="12" cy="13" r="4"/>', [
+                        [['hms.photography_view'], 'hms.photography.index', 'Dashboard & Bookings', ['hms.photography.index', 'hms.photography.show', 'hms.photography.amend*', 'hms.photography.receipt']],
+                        [['hms.photography_view'], 'hms.photography.calendar', 'Venue Calendar', ['hms.photography.calendar']],
+                        [['hms.photography_permit'], 'hms.photography.permits', 'Permits', ['hms.photography.permits', 'hms.photography.permit']],
+                        [['hms.photography_verify'], 'hms.photography.verify', 'Verify Permit', ['hms.photography.verify']],
+                        [['hms.photography_sessions'], 'hms.photography.sessions', 'Active Sessions', ['hms.photography.sessions']],
+                        [['hms.photography_incidents'], 'hms.photography.incidents', 'Incidents', ['hms.photography.incidents*']],
+                        [['hms.photography_reports'], 'hms.photography.reports', 'Reports', ['hms.photography.reports*']],
+                        [['hms.photography_book'], 'hms.photography.create', 'New Booking', ['hms.photography.create']],
+                        [['hms.photography_settings'], 'hms.photography.settings', 'Photography Settings', ['hms.photography.settings*']],
+                    ]],
+                ];
+                foreach ($activityMenus as $module => [$title, $order, $icon, $links]) {
+                    $links = array_filter($links, function ($link) use ($module) {
+                        $actor = auth()->user();
+                        $canEnter = $module === 'photography' && $link[1] === 'hms.photography.verify'
+                            ? $actor->can('hms.photography_verify') : $actor->can('hms.'.$module.'_view');
+                        return $canEnter && $actor->canAny($link[0]);
+                    });
+                    if (!$links) continue;
+                    $menu->dropdown($title, function ($sub) use ($links) {
+                        foreach ($links as [$permissions, $route, $label, $patterns]) {
+                            $sub->url(route($route), $label, ['icon' => '', 'active' => request()->routeIs(...$patterns)]);
+                        }
+                    }, [
+                        'icon' => '<svg xmlns="http://www.w3.org/2000/svg" class="tw-size-5 tw-shrink-0" width="24" height="24" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">'.$icon.'</svg>',
+                        'active' => request()->segment(1) === 'hms' && request()->segment(2) === $module,
+                    ])->order($order);
                 }
             });
         }

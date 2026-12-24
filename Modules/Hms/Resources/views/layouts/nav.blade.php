@@ -19,36 +19,6 @@
 
             <!-- Collect the nav links, forms, and other content for toggling -->
             <div class="collapse navbar-collapse" id="bs-example-navbar-collapse-1">
-                @can('hms.pool_view')
-                <ul class="nav navbar-nav"><li class="dropdown {{ request()->segment(2) === 'pool' ? 'active' : '' }}">
-                    <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" aria-haspopup="true" aria-expanded="false">@lang('hms::lang.pool') <span class="caret"></span></a>
-                    <ul class="dropdown-menu">
-                        <li><a href="{{ route('hms.pool.index') }}">@lang('hms::lang.pool_dashboard')</a></li>
-                        <li><a href="{{ route('hms.pool.calendar') }}">@lang('hms::lang.pool_calendar')</a></li>
-                        @canany(['hms.pool_safety','hms.pool_incidents','hms.pool_release','hms.pool_closures','hms.pool_settings'])<li><a href="{{ route('hms.pool.safety') }}">Operations &amp; Safety</a></li>@endcanany
-                        @can('hms.pool_reports')<li><a href="{{ route('hms.pool.reports') }}">Pool Reports</a></li>@endcan
-                        @can('hms.pool_reception')<li><a href="{{ route('hms.pool.reception') }}">Pool Reception &amp; Check-in</a></li>@endcan
-                        @can('hms.pool_book')<li><a href="{{ route('hms.pool.create') }}">@lang('hms::lang.pool_new')</a></li>@endcan
-                        @can('hms.pool_settings')<li><a href="{{ route('hms.pool.settings') }}">@lang('hms::lang.pool_settings')</a></li>@endcan
-                    </ul>
-                </li></ul>
-                @endcan
-                @canany(['hms.photography_view','hms.photography_verify'])
-                <ul class="nav navbar-nav"><li class="dropdown {{ request()->segment(2) === 'photography' ? 'active' : '' }}">
-                    <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" aria-haspopup="true" aria-expanded="false">Photography &amp; Video <span class="caret"></span></a>
-                    <ul class="dropdown-menu">
-                        @can('hms.photography_view')<li><a href="{{ route('hms.photography.index') }}">Dashboard &amp; Bookings</a></li>
-                        <li><a href="{{ route('hms.photography.calendar') }}">Venue Calendar</a></li>@endcan
-                        @can('hms.photography_permit')<li><a href="{{ route('hms.photography.permits') }}">Permits</a></li>@endcan
-                        @can('hms.photography_verify')<li><a href="{{ route('hms.photography.verify') }}">Verify Permit</a></li>@endcan
-                        @can('hms.photography_sessions')<li><a href="{{ route('hms.photography.sessions') }}">Active Sessions</a></li>@endcan
-                        @can('hms.photography_incidents')<li><a href="{{ route('hms.photography.incidents') }}">Incidents</a></li>@endcan
-                        @can('hms.photography_reports')<li><a href="{{ route('hms.photography.reports') }}">Reports</a></li>@endcan
-                        @can('hms.photography_book')<li><a href="{{ route('hms.photography.create') }}">New Booking</a></li>@endcan
-                        @can('hms.photography_settings')<li><a href="{{ route('hms.photography.settings') }}">Photography Settings</a></li>@endcan
-                    </ul>
-                </li></ul>
-                @endcanany
                 @can('hms.manage_rooms')
                 <ul class="nav navbar-nav">
                     <li @if(request()->segment(1) == 'hms' && request()->segment(2) == 'buildings') class="active" @endif>
