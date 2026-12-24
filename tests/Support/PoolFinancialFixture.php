@@ -6,7 +6,7 @@ class PoolFinancialFixture
 {
     public static function install(): void
     {
-        Schema::create('system',function(Blueprint $t){$t->string('key');$t->text('value')->nullable();});
+        if(!Schema::hasTable('system'))Schema::create('system',function(Blueprint $t){$t->string('key');$t->text('value')->nullable();});
         Schema::table('business',function(Blueprint $t){$t->text('custom_labels')->nullable();$t->text('ref_no_prefixes')->nullable();});
         Schema::table('business_locations',function(Blueprint $t){$t->integer('invoice_scheme_id')->default(1);$t->text('default_payment_accounts')->nullable();});
         Schema::table('transactions',function(Blueprint $t){

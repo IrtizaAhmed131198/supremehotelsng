@@ -40,6 +40,7 @@ class HmsReportController extends Controller
      */
     public function index(Request $request)
     {
+        app(\Modules\Hms\Services\HmsNavigation::class)->authorize(auth()->user(), (int) request()->session()->get('user.business_id'));
 
         $business_id = request()->session()->get('user.business_id');
         
@@ -380,6 +381,7 @@ class HmsReportController extends Controller
 
     public function general_guest_report(Request $request)
     {
+        app(\Modules\Hms\Services\HmsNavigation::class)->authorize(auth()->user(), (int) request()->session()->get('user.business_id'));
         $business_id = request()->session()->get('user.business_id');
 
         if (!(auth()->user()->can('superadmin') || $this->moduleUtil->hasThePermissionInSubscription($business_id, 'hms_module'))) {
@@ -405,6 +407,7 @@ class HmsReportController extends Controller
 
     public function general_guest_data(Request $request)
     {
+        app(\Modules\Hms\Services\HmsNavigation::class)->authorize(auth()->user(), (int) request()->session()->get('user.business_id'));
         $business_id = request()->session()->get('user.business_id');
 
         if (!(auth()->user()->can('superadmin') || $this->moduleUtil->hasThePermissionInSubscription($business_id, 'hms_module'))) {
@@ -472,6 +475,7 @@ class HmsReportController extends Controller
 
     public function general_guest_pdf(Request $request)
     {
+        app(\Modules\Hms\Services\HmsNavigation::class)->authorize(auth()->user(), (int) request()->session()->get('user.business_id'));
         $business_id = request()->session()->get('user.business_id');
 
         if (!(auth()->user()->can('superadmin') || $this->moduleUtil->hasThePermissionInSubscription($business_id, 'hms_module'))) {
@@ -500,6 +504,7 @@ class HmsReportController extends Controller
 
     public function general_guest_excel(Request $request)
     {
+        app(\Modules\Hms\Services\HmsNavigation::class)->authorize(auth()->user(), (int) request()->session()->get('user.business_id'));
         $business_id = request()->session()->get('user.business_id');
 
         if (!(auth()->user()->can('superadmin') || $this->moduleUtil->hasThePermissionInSubscription($business_id, 'hms_module'))) {

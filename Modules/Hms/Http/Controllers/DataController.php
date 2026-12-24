@@ -23,6 +23,23 @@ class DataController extends Controller
     public function user_permissions()
     {
         return [
+            ['value'=>'hms.view_bookings','label'=>'View hotel bookings, dashboard and legacy reports','default'=>false],
+            ['value'=>'hms.photography_sessions','label'=>'Photography sessions, actual entry/exit and no-shows','default'=>false],
+            ['value'=>'hms.photography_extend','label'=>'Photography time extensions','default'=>false],
+            ['value'=>'hms.photography_reschedule','label'=>'Photography pre-start rescheduling','default'=>false],
+            ['value'=>'hms.photography_cancel','label'=>'Photography pre-start cancellation/credit','default'=>false],
+            ['value'=>'hms.photography_refund','label'=>'Photography refunds against original collections','default'=>false],
+            ['value'=>'hms.photography_incidents','label'=>'Photography private incidents/evidence notes','default'=>false],
+            ['value'=>'hms.photography_incident_resolve','label'=>'Photography incident resolution','default'=>false],
+            ['value'=>'hms.photography_reports','label'=>'Photography operational reports','default'=>false],
+            ['value'=>'hms.photography_financial_reports','label'=>'Photography financial reports','default'=>false],
+            ['value'=>'hms.photography_export','label'=>'Photography PDF/Excel export','default'=>false],
+            ['value'=>'hms.photography_approve','label'=>'Photography booking approval/rejection','default'=>false],
+            ['value'=>'hms.photography_waiver_approve','label'=>'Approve configured Photography guest exemptions','default'=>false],
+            ['value'=>'hms.photography_collect','label'=>'Photography payment collection and receipts','default'=>false],
+            ['value'=>'hms.photography_permit','label'=>'Issue, list and print Photography permits','default'=>false],
+            ['value'=>'hms.photography_verify','label'=>'Security verification of Photography permits','default'=>false],
+            ['value'=>'hms.photography_permit_manage','label'=>'Suspend, resume and revoke Photography permits','default'=>false],
             ['value'=>'hms.photography_view','label'=>'Photography dashboard, bookings and calendar','default'=>false],
             ['value'=>'hms.photography_book','label'=>'Create Photography bookings','default'=>false],
             ['value'=>'hms.photography_settings','label'=>'Photography categories, venues, pricing and exemptions','default'=>false],
@@ -284,7 +301,8 @@ class DataController extends Controller
 
         if ($is_hms_enabled) {
             Menu::modify('admin-sidebar-menu', function ($menu) {
-                $landing = action([\Modules\Hms\Http\Controllers\HmsController::class, 'index']);
+                $landing = app(\Modules\Hms\Services\HmsNavigation::class)->home(auth()->user());
+                if (!$landing) return;
                 $menu->url(
                     $landing,
                     __('hms::lang.hms'),

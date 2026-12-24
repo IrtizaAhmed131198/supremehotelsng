@@ -18,6 +18,7 @@ class PhotographySettings extends PhotographyAccess
             case 'category': return ['code'=>'required|in:mobile,personal,professional,video,pre_wedding,celebration,commercial,film_media,other'];
             case 'venue': return [
                 'location_id'=>'required|integer|min:1', 'building_id'=>'nullable|integer|min:1', 'floor_id'=>'nullable|integer|min:1',
+                'service_variation_id'=>'sometimes|nullable|integer|min:1',
                 'state'=>'required|in:allowed,restricted,prohibited', 'approval_required'=>'required|boolean',
                 'capacity'=>'required|integer|between:1,10000', 'exclusive'=>'required|boolean',
                 'opens'=>'required|date_format:H:i', 'closes'=>'required|date_format:H:i|different:opens',
@@ -63,6 +64,8 @@ class PhotographySettings extends PhotographyAccess
             abort_unless($row->version === (int)$v['version'],409,'Settings changed. Reload before saving.');
             abort_if($row->exists && in_array($kind,['rate','exemption']),422,'Create a new rate or exemption revision; disable the previous rule separately.');
             $config = array_intersect_key($v,$rules); $location = $venue ? $venue->location_id : null;
+            $serviceVariation=array_key_exists('service_variation_id',$v) ? $v['service_variation_id'] : $row->service_variation_id;
+            unset($config['service_variation_id']);
             foreach(['location_id','venue_id','category_id','building_id','floor_id','capacity','buffer_minutes','min_minutes','max_minutes','priority','included_people','included_equipment','grace_minutes','tax_id'] as $key)
                 if(array_key_exists($key,$config))$config[$key]=$config[$key]===null ? null : (int)$config[$key];
             foreach(['approval_required','exclusive'] as $key)if(array_key_exists($key,$config))$config[$key]=(bool)$config[$key];
@@ -72,6 +75,7 @@ class PhotographySettings extends PhotographyAccess
             if ($kind === 'venue') {
                 $location = $config['location_id']; unset($config['location_id']);
                 $this->locations($actor,$business)->findOrFail($location);
+                if($serviceVariation)app(PhotographyBilling::class)->service($business,$serviceVariation,$location);
                 foreach ($config['category_ids'] as $id) $this->settings($actor,$business,'category')->findOrFail($id);
                 $config['category_ids'] = array_map('intval',$config['category_ids']);
                 $config['weekdays'] = array_map('intval',$config['weekdays']);
@@ -87,8 +91,9 @@ class PhotographySettings extends PhotographyAccess
                     // MySQL binary JSON reorders object keys. Compare configuration
                     // values, so an unchanged form can still rename an occupied venue.
                     $structural = $row->config != $config || !$v['active'];
+                    if($structural)abort_if(DB::table('hms_photography_sessions as s')->join('hms_photography_booking_venues as pv','pv.booking_id','=','s.booking_id')->where('pv.venue_id',$row->id)->whereNull('s.ended_at')->lockForUpdate()->first(),422,'Record the actual session exit before changing venue operating rules.');
                     if ($structural) abort_if(DB::table('hms_photography_booking_venues as pv')->join('hms_photography_bookings as b','b.id','=','pv.booking_id')
-                        ->where('pv.venue_id',$row->id)->whereIn('b.status',['reserved','pending_approval'])
+                        ->where('pv.venue_id',$row->id)->whereIn('b.status',['reserved','pending_approval','in_progress'])
                         ->where('pv.buffered_end','>',Clock::now('UTC')->format('Y-m-d H:i:s'))->lockForUpdate()->first(),422,'Future bookings exist. Keep venue operating rules unchanged until they are resolved.');
                 }
             }
@@ -100,6 +105,9 @@ class PhotographySettings extends PhotographyAccess
             $before = $row->exists ? $row->toArray() : null;
             $row->fill(['name'=>trim($v['name']),'active'=>$v['active'],'sort_order'=>$v['sort_order'],
                 'location_id'=>$location,'config'=>$config,'version'=>$row->version+1]); $row->save();
+            if($kind==='venue' && array_key_exists('service_variation_id',$v)){
+                $row->service_variation_id=$v['service_variation_id'] ?: null;$row->save();
+            }
             $this->audit($actor,$business,$kind.'_saved',['before'=>$before,'after'=>$row->toArray(),'reason'=>$v['reason']],$row->id);
             return $row;
         },3);

@@ -16,6 +16,7 @@
             if($kind==='category')$fields['code']=['Category type','select','',['mobile'=>'Mobile Phone','personal'=>'Personal Camera','professional'=>'Professional Shoot','video'=>'Video','pre_wedding'=>'Pre-wedding','celebration'=>'Celebration','commercial'=>'Commercial','film_media'=>'Film / Media','other'=>'Other']];
             if($kind==='venue')$fields += [
                 'location_id'=>['Accounting location','select',$edit->location_id ?? '',$locations->pluck('name','id')->all()],
+                'service_variation_id'=>['Non-stock service product for billing','optional-select',$edit->service_variation_id ?? '',$services->mapWithKeys(fn($v)=>[$v->id=>$v->product->name.' / '.$v->sub_sku])->all()],
                 'building_id'=>['Building (optional)','optional-select','',$buildings->pluck('name','id')->all()],
                 'floor_id'=>['Floor (optional; choose matching building)','optional-select','',$floors->mapWithKeys(fn($f)=>[$f->id=>($buildings->firstWhere('id',$f->hms_building_id)->name ?? '').' / '.$f->name])->all()],
                 'state'=>['Activity policy','select','',['allowed'=>'Allowed','restricted'=>'Restricted — approval required','prohibited'=>'Prohibited']],

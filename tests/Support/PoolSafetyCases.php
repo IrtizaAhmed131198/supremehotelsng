@@ -88,6 +88,9 @@ trait PoolSafetyCases
     }
     public function test_financial_reports_keep_quotes_bills_credits_and_payments_separate()
     {
+        // Keep native local payment dates and the fixture's business date on the
+        // same day; a live midnight/timezone boundary is not this test's subject.
+        $this->freezePoolTime('2026-12-23 07:00:00');
         [$f,$r,$b]=$this->operationalBooking();$this->safetyPermissions();$paid=$this->operate($b,'collect',['amount'=>'100','method'=>'cash']);$this->operate($b,'cancel',['disposition'=>'full_credit']);$this->operate($b,'refund',['amount'=>'40','method'=>'cash','original_payment_id'=>$paid['payment_id']]);
         [$quote]=$this->reserve($this->input($f,$r));$s=app(PoolReports::class);$filters=['report'=>'financial','from'=>$b->operating_date,'to'=>$b->operating_date];$report=$s->data($this->actor,1,$filters);
         $this->assertCount(2,$report['rows']);$this->assertSame('288.7500',$report['metrics']['NGN']['billed']);$this->assertSame('288.7500',$report['metrics']['NGN']['credits']);$this->assertSame('100.0000',$report['metrics']['NGN']['collected']);$this->assertSame('40.0000',$report['metrics']['NGN']['refunded']);$this->assertSame('288.7500',$report['metrics']['NGN']['unbilled_quotes']);

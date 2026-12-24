@@ -30,6 +30,14 @@ class HmsController extends Controller
     public function index()
     {
         $business_id = request()->session()->get('user.business_id');
+        $navigation = app(\Modules\Hms\Services\HmsNavigation::class);
+        $landing = $navigation->home(auth()->user());
+        abort_unless($landing, 403);
+        if ($landing !== action([self::class, 'index'])) {
+            abort_unless((int) auth()->user()->business_id === (int) $business_id && $this->moduleUtil->hasThePermissionInSubscription($business_id, 'hms_module'), 403);
+            return redirect($landing);
+        }
+        $navigation->authorize(auth()->user(), (int) $business_id);
         
         if (! (auth()->user()->can('superadmin') || $this->moduleUtil->hasThePermissionInSubscription($business_id, 'hms_module'))) {
             abort(403, 'Unauthorized action.');

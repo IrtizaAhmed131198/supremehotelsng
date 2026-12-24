@@ -38,13 +38,21 @@ class PhotographyBooking extends PhotographyAccess
         return $v;
     }
 
-    public function availability(Setting $venue, string $start, string $end, bool $locked=false): array
+    public function availability(Setting $venue, string $start, string $end, bool $locked=false,?int $exclude=null): array
     {
         $q=DB::table('hms_photography_booking_venues as pv')->join('hms_photography_bookings as b','b.id','=','pv.booking_id')
             ->where('pv.venue_id',$venue->id)->where('b.business_id',$venue->business_id)
-            ->whereIn('b.status',['reserved','pending_approval'])->where('pv.starts_at','<',$end)->where('pv.buffered_end','>',$start);
+            ->whereIn('b.status',['reserved','pending_approval','in_progress','completed'])->where('pv.starts_at','<',$end)->where('pv.buffered_end','>',$start);
+        if($exclude)$q->where('b.id','!=',$exclude);
         if($locked)$q->lockForUpdate();
-        $rows=$q->get(['pv.starts_at','pv.buffered_end','pv.people']);
+        $rows=$q->get(['b.id','pv.starts_at','pv.buffered_end','pv.people']);
+        // An overdue group is physically present until its real exit. Extend its
+        // occupancy interval rather than silently releasing at the permit expiry.
+        $overdue=DB::table('hms_photography_sessions as s')->join('hms_photography_bookings as b','b.id','=','s.booking_id')
+            ->join('hms_photography_booking_venues as pv','pv.booking_id','=','b.id')->where('pv.venue_id',$venue->id)
+            ->where('b.business_id',$venue->business_id)->whereNull('s.ended_at')->where('b.ends_at','<=',Clock::now('UTC')->format('Y-m-d H:i:s'));
+        if($exclude)$overdue->where('b.id','!=',$exclude);if($locked)$overdue->lockForUpdate();
+        foreach($overdue->get(['b.id','pv.starts_at','pv.people']) as $present){$rows=$rows->reject(fn($row)=>$row->id===$present->id);$rows->push((object)['id'=>$present->id,'starts_at'=>$present->starts_at,'buffered_end'=>$end,'people'=>$present->people]);}
         $events=[];
         foreach($rows as $b){$events[]=[max($start,$b->starts_at),(int)$b->people];$events[]=[min($end,$b->buffered_end),-(int)$b->people];}
         usort($events,fn($a,$b)=>strcmp($a[0],$b[0]) ?: $a[1]<=>$b[1]);
@@ -84,15 +92,15 @@ class PhotographyBooking extends PhotographyAccess
         return $rule;
     }
 
-    public function quote($actor,$business,array $input,bool $locked=false): array
+    public function quote($actor,$business,array $input,bool $locked=false,?Booking $amendment=null): array
     {
-        $this->authorize($actor,$business,'hms.photography_book');
+        $this->authorize($actor,$business,$amendment ? 'hms.photography_view' : 'hms.photography_book');
         $v=$this->input($input);$zone=$this->timezone($business);
         $start=Clock::createFromFormat('!Y-m-d\TH:i',$v['starts_at'],$zone);
         $end=Clock::createFromFormat('!Y-m-d\TH:i',$v['ends_at'],$zone);
         abort_unless($start->format('Y-m-d\TH:i')===$v['starts_at'] && $end->format('Y-m-d\TH:i')===$v['ends_at'],422,'The selected local time does not exist.');
         $minutes=$start->diffInMinutes($end);
-        abort_if($start<Clock::now($zone) || $start>Clock::now($zone)->addYear() || $minutes<1 || $minutes>1440,422,'Choose a future booking within one year, lasting at most 24 hours.');
+        abort_if((!$amendment && $start<Clock::now($zone)) || $start>Clock::now($zone)->addYear() || $minutes<1 || $minutes>1440,422,'Choose a booking within one year, lasting at most 24 hours.');
         abort_if($v['people']+$v['crew']>10000,422,'Participants and crew together must not exceed 10,000.');
         $categoryQuery=$this->settings($actor,$business,'category');if($locked)$categoryQuery->lockForUpdate();
         $category=$categoryQuery->findOrFail($v['category_id']);abort_unless($category->active,422,'Category is inactive.');
@@ -115,7 +123,7 @@ class PhotographyBooking extends PhotographyAccess
             abort_unless($venue->active && $c['state']!=='prohibited' && in_array($category->id,$c['category_ids'],true),422,'Venue is inactive, prohibited, or does not allow this activity.');
             foreach($v['equipment'] as $e)abort_unless(in_array($e['name'],$c['equipment'],true),422,'Equipment is not permitted at '.$venue->name.'.');
             $window=$this->operatingWindow($venue,$start,$end);
-            $available=$this->availability($venue,$start->utc()->format('Y-m-d H:i:s'),$window['buffered_end'],$locked);
+            $available=$this->availability($venue,$start->utc()->format('Y-m-d H:i:s'),$window['buffered_end'],$locked,$amendment?->id);
             abort_if($available['remaining']<$v['people']+$v['crew'],422,'Venue capacity/conflict: '.$venue->name.'.');
             $capacity[$venue->id]=$available;
             $rate=$this->applicable($actor,$business,'rate',$venue,$category,$window['operating_date'],$minutes,$v['visitor_type'],$locked);

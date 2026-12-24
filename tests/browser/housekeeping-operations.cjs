@@ -11,7 +11,7 @@ const fs = require('node:fs'), assert = require('node:assert/strict');
     const results = [];
     try {
         const pages = process.argv.includes('--photography')
-            ? ['photo-index','photo-calendar','photo-create','photo-show','photo-settings-category','photo-settings-venue','photo-settings-rate','photo-settings-exemption'].flatMap(page=>[[page,1440,1100,false],[page,390,844,true]])
+            ? ['photo-index','photo-calendar','photo-create','photo-show','photo-settings-category','photo-settings-venue','photo-settings-rate','photo-settings-exemption','photo-approval','photo-paid','photo-receipt','photo-permit','photo-permits','photo-verify','photo-sessions','photo-amend','photo-incidents','photo-reports','photo-refund','photo-active','photo-exited'].flatMap(page=>[[page,1440,1100,false],[page,390,844,true]])
             : process.argv.includes('--housekeeping')
             ? ['reports','hk-settings'].flatMap(page=>[[page,1440,1100,false],[page,390,844,true]])
             : process.argv.includes('--pool')
@@ -86,6 +86,21 @@ const fs = require('node:fs'), assert = require('node:assert/strict');
                 resolveQuote();await new Promise(r=>setTimeout(r,0));
                 return save.disabled&&!token.value&&document.getElementById('photo-feedback').textContent.includes('changed');
             })()`),'Photography quote flow, stale quote invalidation or in-flight edit handling failed');
+            if(['photo-approval','photo-paid'].includes(page))assert.ok(await evaluate(`(()=>{
+                const forms=Array.from(document.querySelectorAll('.photo-action form'));
+                if(!forms.length || !forms.every(f=>f.method==='post' && f.querySelector('[name=operation_id]').value && f.querySelector('[name=version]').value && f.querySelector('[name=reason][required]')))return false;
+                let submits=0;const f=forms[0];f.parentElement.open=true;f.addEventListener('submit',e=>{e.preventDefault();submits++;});
+                f.querySelector('button').click();if(submits!==0)return false;
+                f.elements.reason.value='Browser fixture only';f.querySelector('button').click();return submits===1;
+            })()`),'Photography action forms must respond, require a reason and retain a retry key');
+            if(['photo-permit','photo-receipt','photo-refund'].includes(page))assert.ok(await evaluate(`(()=>{let prints=0;window.print=()=>prints++;document.querySelector('.photo-print').click();return prints===1;})()`),'Print button did not invoke printing');
+            if(page==='photo-amend')assert.ok(await evaluate(`(()=>{const f=document.querySelector('form');let calls=0;f.addEventListener('submit',e=>{e.preventDefault();calls++;});f.elements.ends_at.value='2026-12-21T12:00';f.querySelector('button').click();return calls===1&&f.elements.kind.value==='extend';})()`),'Amendment preview form did not respond');
+            if(['photo-active','photo-exited'].includes(page))assert.ok(await evaluate(`(()=>{
+                const action=${JSON.stringify(page==='photo-active'?'check_out':'collect')},hidden=Array.from(document.querySelectorAll('input[name=action]')).find(e=>e.value===action),f=hidden?.form;if(!f)return false;
+                f.parentElement.open=true;let submits=0;f.addEventListener('submit',e=>{e.preventDefault();submits++;});f.elements.reason.value='Read-only browser fixture';
+                if(action==='collect'){if(!f.elements.fee_id.value)return false;f.elements.amount.value='19.25';f.elements.method.value='cash';}
+                f.querySelector('button').click();return submits===1;
+            })()`),'Actual-exit or additional-charge collection button did not respond');
             const capture = await send('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(`storage/app/housekeeping-browser/${page}${(process.argv.includes('--pool')||process.argv.includes('--housekeeping')||process.argv.includes('--photography')) && mobile ? '-mobile' : ''}.png`, Buffer.from(capture.data,'base64'));
             results.push({ page, ...layout });
         }

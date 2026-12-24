@@ -13,7 +13,7 @@
                     <span class="icon-bar"></span>
                 </button>
                 <a class="navbar-brand"
-                    href="{{action([\Modules\Hms\Http\Controllers\HmsController::class, 'index'])}}"><i
+                    href="{{ app(\Modules\Hms\Services\HmsNavigation::class)->home(auth()->user()) ?? url('/home') }}"><i
                         class="fas fa-hotel"></i>@lang('hms::lang.hms')</a>
             </div>
 
@@ -33,17 +33,22 @@
                     </ul>
                 </li></ul>
                 @endcan
-                @can('hms.photography_view')
+                @canany(['hms.photography_view','hms.photography_verify'])
                 <ul class="nav navbar-nav"><li class="dropdown {{ request()->segment(2) === 'photography' ? 'active' : '' }}">
                     <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" aria-haspopup="true" aria-expanded="false">Photography &amp; Video <span class="caret"></span></a>
                     <ul class="dropdown-menu">
-                        <li><a href="{{ route('hms.photography.index') }}">Dashboard &amp; Bookings</a></li>
-                        <li><a href="{{ route('hms.photography.calendar') }}">Venue Calendar</a></li>
+                        @can('hms.photography_view')<li><a href="{{ route('hms.photography.index') }}">Dashboard &amp; Bookings</a></li>
+                        <li><a href="{{ route('hms.photography.calendar') }}">Venue Calendar</a></li>@endcan
+                        @can('hms.photography_permit')<li><a href="{{ route('hms.photography.permits') }}">Permits</a></li>@endcan
+                        @can('hms.photography_verify')<li><a href="{{ route('hms.photography.verify') }}">Verify Permit</a></li>@endcan
+                        @can('hms.photography_sessions')<li><a href="{{ route('hms.photography.sessions') }}">Active Sessions</a></li>@endcan
+                        @can('hms.photography_incidents')<li><a href="{{ route('hms.photography.incidents') }}">Incidents</a></li>@endcan
+                        @can('hms.photography_reports')<li><a href="{{ route('hms.photography.reports') }}">Reports</a></li>@endcan
                         @can('hms.photography_book')<li><a href="{{ route('hms.photography.create') }}">New Booking</a></li>@endcan
                         @can('hms.photography_settings')<li><a href="{{ route('hms.photography.settings') }}">Photography Settings</a></li>@endcan
                     </ul>
                 </li></ul>
-                @endcan
+                @endcanany
                 @can('hms.manage_rooms')
                 <ul class="nav navbar-nav">
                     <li @if(request()->segment(1) == 'hms' && request()->segment(2) == 'buildings') class="active" @endif>
@@ -77,6 +82,7 @@
                     </li>
                 </ul>
                 @endcan
+                @if(app(\Modules\Hms\Services\HmsNavigation::class)->canReadBookings(auth()->user()))
                 <ul class="nav navbar-nav">
                     <li @if(request()->segment(1) == 'hms' && request()->segment(2) == 'bookings') class="active"
                         @endif><a
@@ -89,6 +95,7 @@
                             href="{{action([Modules\Hms\Http\Controllers\HmsBookingController::class, 'calendar'])}}">@lang('hms::lang.calendar')</a>
                     </li>
                 </ul>
+                @endif
                 @can('hms.manage_extra')
                 <ul class="nav navbar-nav">
                     <li @if(request()->segment(1) == 'hms' && request()->segment(2) == 'extras') class="active"
@@ -113,6 +120,7 @@
                     </li>
                 </ul>
                 @endcan
+                @if(app(\Modules\Hms\Services\HmsNavigation::class)->canReadBookings(auth()->user()))
                 <ul class="nav navbar-nav">
                     <li @if(request()->segment(1) == 'hms' && request()->segment(2) == 'reports') class="active"
                         @endif><a
@@ -127,6 +135,7 @@
                         </a>
                     </li>
                 </ul>
+                @endif
                 @can('hms.manage_amenities')
                 <ul class="nav navbar-nav">
                     <li @if(request()->get('type') == 'amenities') class="active" @endif><a

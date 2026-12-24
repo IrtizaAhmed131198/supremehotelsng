@@ -31,6 +31,8 @@ class HmsServiceProvider extends ServiceProvider
         foreach ([\App\Transaction::class, \App\TransactionPayment::class, \App\TransactionSellLine::class] as $model) {
             $model::saving(fn($record) => app(\Modules\Hms\Services\PoolPosting::class)->guard($record));
             $model::deleting(fn($record) => app(\Modules\Hms\Services\PoolPosting::class)->guard($record));
+            $model::saving(fn($record) => app(\Modules\Hms\Services\PhotographyPosting::class)->guard($record));
+            $model::deleting(fn($record) => app(\Modules\Hms\Services\PhotographyPosting::class)->guard($record));
         }
     }
 
@@ -42,6 +44,7 @@ class HmsServiceProvider extends ServiceProvider
     public function register()
     {
         $this->app->singleton(\Modules\Hms\Services\PoolPosting::class);
+        $this->app->singleton(\Modules\Hms\Services\PhotographyPosting::class);
         $this->app->register(RouteServiceProvider::class);
     }
 

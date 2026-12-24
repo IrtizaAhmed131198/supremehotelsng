@@ -13,6 +13,9 @@ use Tests\TestCase;
 
 class PhotographyBookingsTest extends TestCase
 {
+    use \Tests\Support\PhotographyPermitCases;
+    use \Tests\Support\PhotographyCompletionCases;
+    use \Tests\Support\HmsAcceptanceCases;
     private $actor; private $settings; private $service; private $category; private $layout; private $mysqlDatabase;
     protected function setUp(): void
     {
@@ -26,6 +29,7 @@ class PhotographyBookingsTest extends TestCase
         config(['database.default'=>'photo_test','database.connections.photo_test'=>$connection]);DB::purge('photo_test');
         Schema::create('system',function(Blueprint $t){$t->id();$t->string('key');$t->text('value')->nullable();});
         Clock::setTestNow(Clock::parse('2026-12-20 08:00','Asia/Karachi'));
+        \Carbon\Carbon::setTestNow(Clock::now('Asia/Karachi'));
         Schema::create('business',function(Blueprint $t){$t->id();$t->string('time_zone');$t->integer('currency_id');});
         DB::table('business')->insert([['id'=>1,'time_zone'=>'Asia/Karachi','currency_id'=>1],['id'=>2,'time_zone'=>'UTC','currency_id'=>1]]);
         Schema::create('currencies',function(Blueprint $t){$t->id();$t->string('code');});DB::table('currencies')->insert(['id'=>1,'code'=>'NGN']);
@@ -41,18 +45,21 @@ class PhotographyBookingsTest extends TestCase
         Schema::create('user_contact_access',function(Blueprint $t){$t->integer('contact_id');$t->integer('user_id');});
         Schema::create('tax_rates',function(Blueprint $t){$t->id();$t->integer('business_id');$t->string('name');$t->decimal('amount',7,4);$t->softDeletes();});
         DB::table('tax_rates')->insert(['id'=>1,'business_id'=>1,'name'=>'Test VAT','amount'=>'10']);
-        Schema::create('transactions',function(Blueprint $t){$t->id();$t->integer('business_id');$t->integer('contact_id');$t->string('ref_no');$t->string('type');$t->string('status');$t->dateTime('check_in')->nullable();$t->dateTime('check_out')->nullable();$t->dateTime('hms_booking_arrival_date_time');$t->dateTime('hms_booking_departure_date_time');});
+        Schema::create('transactions',function(Blueprint $t){$t->id();$t->integer('business_id');$t->integer('contact_id');$t->string('ref_no')->default('');$t->string('type');$t->string('status');$t->dateTime('check_in')->nullable();$t->dateTime('check_out')->nullable();$t->dateTime('hms_booking_arrival_date_time')->nullable();$t->dateTime('hms_booking_departure_date_time')->nullable();});
         DB::table('transactions')->insert(['id'=>1,'business_id'=>1,'contact_id'=>1,'ref_no'=>'STAY-1','type'=>'hms_booking','status'=>'confirmed','check_in'=>'2026-12-19 10:00:00','hms_booking_arrival_date_time'=>'2026-12-19 10:00:00','hms_booking_departure_date_time'=>'2026-12-24 10:00:00']);
         Schema::create('hms_buildings',function(Blueprint $t){$t->id();$t->integer('business_id');$t->string('name');$t->string('location');});
         Schema::create('hms_floors',function(Blueprint $t){$t->id();$t->integer('business_id');$t->integer('hms_building_id');$t->string('name');});
         DB::table('hms_buildings')->insert(['id'=>1,'business_id'=>1,'name'=>'North Wing','location'=>'Description, not an accounting location']);
         DB::table('hms_floors')->insert(['id'=>1,'business_id'=>1,'hms_building_id'=>1,'name'=>'Ground']);
         (require base_path('Modules/Hms/Database/Migrations/2026_12_20_000001_create_hms_photography_bookings.php'))->up();
+        (require base_path('Modules/Hms/Database/Migrations/2026_12_23_000001_create_hms_photography_permits.php'))->up();
+        (require base_path('Modules/Hms/Database/Migrations/2026_12_23_000002_create_hms_photography_sessions.php'))->up();
+        \Tests\Support\PoolFinancialFixture::install();
         app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
         foreach(['hms.photography_view','hms.photography_book','hms.photography_settings','access_all_locations','location.1','customer.view','customer.view_own'] as $p)\Spatie\Permission\Models\Permission::create(['name'=>$p,'guard_name'=>'web']);
         $this->actor=new User();$this->actor->forceFill(['id'=>10,'business_id'=>1,'username'=>'phototester','first_name'=>'Photography tester'])->save();$this->actor=$this->actor->fresh();
         $this->actor->givePermissionTo(['hms.photography_view','hms.photography_book','hms.photography_settings','access_all_locations','customer.view']);
-        $module=\Mockery::mock(\App\Utils\ModuleUtil::class);$module->shouldReceive('hasThePermissionInSubscription')->andReturn(true);app()->instance(\App\Utils\ModuleUtil::class,$module);
+        $module=\Mockery::mock(\App\Utils\ModuleUtil::class);$module->shouldReceive('hasThePermissionInSubscription')->andReturn(true);$module->shouldReceive('isModuleEnabled')->with('account',\Mockery::any())->andReturn(true);app()->instance(\App\Utils\ModuleUtil::class,$module);
         $this->actingAs($this->actor);$this->withSession(['user'=>['business_id'=>1,'id'=>10]]);request()->setLaravelSession(app('session.store'));request()->setUserResolver(fn()=>$this->actor);
         app('view')->share('errors',new \Illuminate\Support\ViewErrorBag());
         $this->settings=app(PhotographySettings::class);$this->service=app(PhotographyBooking::class);
@@ -60,7 +67,7 @@ class PhotographyBookingsTest extends TestCase
     }
     protected function tearDown(): void
     {
-        Clock::setTestNow();
+        Clock::setTestNow();\Carbon\Carbon::setTestNow();
         if($this->layout)unlink($this->layout);
         if($this->mysqlDatabase && preg_match('/^hms_photo_test_[a-f0-9]{16}$/D',$this->mysqlDatabase)){
             DB::disconnect('photo_test');DB::connection('mysql')->statement('DROP DATABASE `'.$this->mysqlDatabase.'`');

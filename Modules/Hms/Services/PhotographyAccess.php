@@ -53,7 +53,8 @@ class PhotographyAccess
     {
         $this->authorize($actor, $business);
         // A multi-venue booking is visible only when *all* venues remain accessible.
-        $allowed = $this->settings($actor, $business, 'venue')->select('id');
+        $allowed = Setting::where('business_id',$business)->where('kind','venue');
+        $locations=$actor->permitted_locations($business);if($locations!=='all')$allowed->whereIn('location_id',$locations);$allowed->select('id');
         return Booking::where('business_id', $business)->whereIn('contact_id', $this->contacts($actor, $business)->select('contacts.id'))
             ->whereNotExists(function ($q) use ($allowed) {
                 $q->selectRaw('1')->from('hms_photography_booking_venues as pv')

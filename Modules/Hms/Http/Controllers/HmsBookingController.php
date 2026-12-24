@@ -86,6 +86,7 @@ class HmsBookingController extends Controller
      */
     public function index(Request $request)
     {
+        app(\Modules\Hms\Services\HmsNavigation::class)->authorize(auth()->user(), (int) request()->session()->get('user.business_id'));
         $business_id = request()->session()->get('user.business_id');
 
         if (!(auth()->user()->can('superadmin') || $this->moduleUtil->hasThePermissionInSubscription($business_id, 'hms_module'))) {
@@ -153,7 +154,7 @@ class HmsBookingController extends Controller
                             . '</a>';
                     }
 
-                    if ($guestFolioInstalled) {
+                    if ($guestFolioInstalled && auth()->user()->canAny(['sell.create','sell.view','hms.reciept_booking','hms.edit_booking','hms.add_booking_payment'])) {
                         $html .= '<a class="tw-dw-btn tw-dw-btn-accent tw-dw-btn-outline tw-dw-btn-xs" style="margin:4px" href="' . route('hms.guest-folio.show', $row->id) . '">Guest account / POS orders</a>';
                     }
 
@@ -170,7 +171,7 @@ class HmsBookingController extends Controller
 
                     // Check-in / Check-out
                     if ($row->status == 'confirmed') {
-                        if (empty($row->check_in)) {
+                        if (empty($row->check_in) && auth()->user()->can('hms.edit_booking')) {
                             $html .= '<a type="button"
                     class="tw-dw-btn tw-dw-btn-info tw-dw-btn-outline tw-dw-btn-xs btn-modal-checkIn"
                     href="' . action([\Modules\Hms\Http\Controllers\HmsBookingController::class, 'get_check_in_out'], ['id' => $row->id]) . '"
@@ -178,6 +179,7 @@ class HmsBookingController extends Controller
                                 . __('hms::lang.check_in')
                                 . '</a>';
                         } elseif (!empty($row->check_in) && empty($row->check_out)) {
+                            if (auth()->user()->can('hms.edit_booking')) {
                             $html .= '<a type="button"
                     class="tw-dw-btn tw-dw-btn-error tw-dw-btn-outline tw-dw-btn-xs btn-modal-checkIn"
                     href="' . action([\Modules\Hms\Http\Controllers\HmsBookingController::class, 'get_check_in_out'], ['id' => $row->id]) . '"
@@ -190,6 +192,7 @@ class HmsBookingController extends Controller
                     style="margin:4px">'
                                 . __('hms::lang.change_room')
                                 . '</a>';
+                            }
                             // Extend Stay button (same condition as Change Room)
                             if (auth()->user()->can('hms.extend_stay')) {
                                 $html .= '<a type="button"
@@ -214,6 +217,7 @@ class HmsBookingController extends Controller
                     if (auth()->user()->can('hms.cancel_booking') && $row->status != 'cancelled' && empty($row->check_out)) {
                         $html .= '<button type="button"
                 class="tw-dw-btn tw-dw-btn-warning tw-dw-btn-outline tw-dw-btn-xs btn-cancel-booking"
+                data-url="' . route('hms.bookings.cancel', $row->id) . '"
                 data-id="' . $row->id . '"
                 style="margin:4px">'
                             . __('hms::lang.cancel_booking')
@@ -311,6 +315,7 @@ class HmsBookingController extends Controller
 
     public function generateReceipt($id)
     {
+        app(\Modules\Hms\Services\HmsNavigation::class)->authorize(auth()->user(), (int) request()->session()->get('user.business_id'), 'hms.reciept_booking');
         $business_id = request()->session()->get('user.business_id');
 
         $transaction = HmsTransactionClass::where('transactions.business_id', $business_id)
@@ -593,6 +598,7 @@ class HmsBookingController extends Controller
      */
     public function show($id)
     {
+        app(\Modules\Hms\Services\HmsNavigation::class)->authorize(auth()->user(), (int) request()->session()->get('user.business_id'));
         $business_id = request()->session()->get('user.business_id');
 
         $transaction = HmsTransactionClass::where('transactions.business_id', $business_id)
@@ -1083,6 +1089,7 @@ class HmsBookingController extends Controller
 
     public function calendar(Request $request)
     {
+        app(\Modules\Hms\Services\HmsNavigation::class)->authorize(auth()->user(), (int) request()->session()->get('user.business_id'));
         $business_id = request()->session()->get('user.business_id');
 
         $types = HmsRoomType::where('business_id', $business_id)->pluck('type', 'id')->toArray();
@@ -1219,6 +1226,7 @@ class HmsBookingController extends Controller
 
     public function print($id)
     {
+        app(\Modules\Hms\Services\HmsNavigation::class)->authorize(auth()->user(), (int) request()->session()->get('user.business_id'), 'hms.reciept_booking');
         $business_id = request()->session()->get('user.business_id');
 
         $business = Business::find($business_id);
@@ -1267,6 +1275,7 @@ class HmsBookingController extends Controller
 
     public function get_check_in_out($id)
     {
+        app(\Modules\Hms\Services\HmsNavigation::class)->authorize(auth()->user(), (int) request()->session()->get('user.business_id'), 'hms.edit_booking');
         $business_id = request()->session()->get('user.business_id');
 
         if (!(auth()->user()->can('superadmin') || $this->moduleUtil->hasThePermissionInSubscription($business_id, 'hms_module'))) {

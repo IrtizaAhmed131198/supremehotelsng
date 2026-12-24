@@ -136,12 +136,16 @@ class HousekeepingOperationsTest extends TestCase
     }
     public function test_overdue_report_filters_due_dates_not_the_creation_month()
     {
+        // A rolling "one hour ago" crosses the date filter near midnight.
+        \Carbon\Carbon::setTestNow(\Carbon\Carbon::parse('2026-12-23 12:00:00',config('app.timezone')));
+        try {
         $task=$this->task(['due_at'=>now()->subHour()->format('Y-m-d\TH:i')]);
         DB::table('hms_housekeeping_tasks')->where('id',$task->id)->update(['created_at'=>now()->subMonths(2)]);
         $filters=['date_from'=>now()->toDateString(),'date_to'=>now()->toDateString()];$reports=app(HousekeepingReports::class);
         $this->assertCount(1,$reports->data($this->manager,1,$filters+['report'=>'overdue'])['rows']);
         $this->assertSame([],$reports->data($this->manager,1,$filters+['report'=>'tasks'])['rows']);
         $this->assertStringContainsString('due date',$reports->data($this->manager,1,$filters+['report'=>'overdue'])['notes']);
+        } finally { \Carbon\Carbon::setTestNow(); }
     }
     public function test_report_choices_default_to_owned_tasks_and_reject_invalid_status_or_long_ranges()
     {
