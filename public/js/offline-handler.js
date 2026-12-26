@@ -134,7 +134,9 @@
             toggle.type = 'button';
             toggle.className = 'offline-status-toggle';
             toggle.setAttribute('aria-controls', 'offline-status-details');
-            header.append(label, toggle);
+            // Detailed offline-preparation content is hidden from the floating badge.
+            // header.append(label, toggle);
+            header.append(label);
             const details = document.createElement('div');
             details.id = 'offline-status-details';
             const setMinimized = minimized => {
@@ -173,7 +175,8 @@
                 } finally { await render(); }
             });
             details.append(retry);
-            badge.append(header, details);
+            // badge.append(header, details);
+            badge.append(header);
             document.body.append(badge);
             badge.repositionOfflineStatus = makeStatusMovable(badge, header);
         }
@@ -183,7 +186,9 @@
             document.getElementById('offline-status-label').textContent = state === 'locked'
                 ? 'Offline access locked' : ({ pending: 'Offline setup pending', preparing: 'Preparing offline access',
                     partial: 'Offline access limited', failed: 'Offline setup needs attention', ready: 'Offline access ready' })[workspaceState];
-            document.getElementById('offline-status-text').textContent = message;
+            // Floating preparation details are intentionally not mounted above.
+            const statusText = document.getElementById('offline-status-text');
+            if (statusText) statusText.textContent = message;
             badge.repositionOfflineStatus?.();
             const retry = document.getElementById('offline-workspace-retry');
             if (retry) {
