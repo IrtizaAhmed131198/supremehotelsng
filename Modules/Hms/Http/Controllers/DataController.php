@@ -303,18 +303,54 @@ class DataController extends Controller
             Menu::modify('admin-sidebar-menu', function ($menu) {
                 $landing = app(\Modules\Hms\Services\HmsNavigation::class)->home(auth()->user());
                 if (!$landing) return;
-                $menu->url(
-                    $landing,
-                    __('hms::lang.hms'),
-                    ['icon' => '<svg xmlns="http://www.w3.org/2000/svg" class="tw-size-5 tw-shrink-0" width="24" height="24" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
-                        <path stroke="none" d="M0 0h24v24H0z" fill="none"/>
-                        <path d="M19.072 21h-14.144a1.928 1.928 0 0 1 -1.928 -1.928v-6.857c0 -.512 .203 -1 .566 -1.365l7.07 -7.063a1.928 1.928 0 0 1 2.727 0l7.071 7.063c.363 .362 .566 .853 .566 1.365v6.857a1.928 1.928 0 0 1 -1.928 1.928z" />
-                        <path d="M7 13v4h10v-4l-5 -5" />
-                        <path d="M14.8 5.2l-11.8 11.8" />
-                        <path d="M7 17v4" />
-                        <path d="M17 17v4" />
-                        </svg>', 'style' => config('app.env') == 'demo' ? 'background-color: yellow !important;' : '', 'active' => request()->segment(1) == 'hms' && !in_array(request()->segment(2), ['housekeeping', 'pool', 'photography'])]
-                )->order(50);
+                $actor = auth()->user();
+                $canReadBookings = app(\Modules\Hms\Services\HmsNavigation::class)->canReadBookings($actor);
+                $reservationLinks = [
+                    [$canReadBookings, 'hms/dashboard', __('home.dashboard'), action([HmsController::class, 'index'])],
+                    [$actor->can('hms.manage_rooms'), 'hms/buildings', __('hms::lang.buildings'), route('hms.buildings.index')],
+                    [$actor->can('hms.manage_rooms'), 'hms/floors', __('hms::lang.floors'), route('hms.floors.index')],
+                    [$actor->can('hms.manage_rooms'), 'hms/rooms', __('hms::lang.rooms'), action([RoomController::class, 'index'])],
+                    [$actor->can('hms.room_status'), 'hms/room_status', __('hms::lang.room_status'), action([RoomController::class, 'room_status'])],
+                    [$actor->can('hms.manage_price'), 'hms/room/pricing', __('hms::lang.prices'), action([RoomController::class, 'pricing'])],
+                    [$canReadBookings, 'hms/bookings', __('hms::lang.bookings'), action([HmsBookingController::class, 'index'])],
+                    [$canReadBookings, 'hms/calendar', __('hms::lang.calendar'), action([HmsBookingController::class, 'calendar'])],
+                    [$actor->can('hms.manage_extra'), 'hms/extras', __('hms::lang.extras'), action([ExtraController::class, 'index'])],
+                    [$actor->can('hms.manage_unavailable'), 'hms/unavailables', __('hms::lang.unavailable'), action([UnavailableController::class, 'index'])],
+                    [$actor->can('hms.manage_coupon'), 'hms/coupons', __('hms::lang.coupons'), action([HmsCouponController::class, 'index'])],
+                    [$canReadBookings, 'hms/reports', __('hms::lang.reports'), action([HmsReportController::class, 'index'])],
+                    [$canReadBookings, 'hms/reports/general-guest', __('hms::lang.general_guest_report'), route('hms.reports.general_guest')],
+                    [$actor->can('hms.manage_amenities'), 'amenities', __('hms::lang.amenities'), action([\App\Http\Controllers\TaxonomyController::class, 'index'], ['type' => 'amenities'])],
+                    [$actor->can('hms.manage_settings'), 'hms/settings', __('messages.settings'), action([HmsSettingController::class, 'index'])],
+                ];
+                $reservationLinks = array_filter($reservationLinks, function ($link) {
+                    return $link[0];
+                });
+                $isAmenities = request()->get('type') === 'amenities';
+
+                if ($reservationLinks) {
+                    $menu->dropdown(
+                        __('hms::lang.hms'),
+                        function ($sub) use ($reservationLinks, $isAmenities) {
+                            foreach ($reservationLinks as [$allowed, $path, $label, $url]) {
+                                $active = request()->is($path, $path.'/*');
+                                if ($path === 'hms/reports') {
+                                    $active = $active && !request()->is('hms/reports/general-guest', 'hms/reports/general-guest/*');
+                                } elseif ($path === 'amenities') {
+                                    $active = $isAmenities;
+                                }
+                                $sub->url($url, $label, ['icon' => '', 'active' => $active]);
+                            }
+                        },
+                        ['icon' => '<svg xmlns="http://www.w3.org/2000/svg" class="tw-size-5 tw-shrink-0" width="24" height="24" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                            <path stroke="none" d="M0 0h24v24H0z" fill="none"/>
+                            <path d="M19.072 21h-14.144a1.928 1.928 0 0 1 -1.928 -1.928v-6.857c0 -.512 .203 -1 .566 -1.365l7.07 -7.063a1.928 1.928 0 0 1 2.727 0l7.071 7.063c.363 .362 .566 .853 .566 1.365v6.857a1.928 1.928 0 0 1 -1.928 1.928z" />
+                            <path d="M7 13v4h10v-4l-5 -5" />
+                            <path d="M14.8 5.2l-11.8 11.8" />
+                            <path d="M7 17v4" />
+                            <path d="M17 17v4" />
+                            </svg>', 'style' => config('app.env') == 'demo' ? 'background-color: yellow !important;' : '', 'active' => $isAmenities || (request()->segment(1) == 'hms' && !in_array(request()->segment(2), ['housekeeping', 'pool', 'photography']))]
+                    )->order(50);
+                }
 
                 $housekeepingLinks = [
                     [['hms.housekeeping_view'], 'hms.housekeeping.dashboard', [], 'ho_dashboard', 'dashboard'],
