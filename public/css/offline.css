@@ -26,8 +26,6 @@
 .offline-status[data-state="offline"], .offline-status[data-state="locked"] { border-color: #ad6d13; background: #fff8e8; }
 [hidden] { display: none !important; }
 @media print { .offline-status { display: none; } }
-[data-offline-dashboard-page="true"] #offline-status { display: none !important; }
-[data-offline-dashboard-page="true"] #offline-status[data-workspace]:not([data-workspace="ready"]) { display: block !important; }
 .offline-status[data-workspace="failed"], .offline-status[data-workspace="partial"], .offline-status[data-workspace="pending"] { border-color: #ad6d13; background: #fff8e8; }
 .offline-workspace-retry { display: block; margin-top: 8px; padding: 5px 8px; border: 1px solid #9aabba; border-radius: 4px; background: #fff; color: #172b3a; cursor: pointer; }
 .offline-workspace-retry:disabled { opacity: .55; cursor: default; }

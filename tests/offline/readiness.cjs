@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const path = require('node:path');
 
 function setup() {
-    const elements = Object.fromEntries(['offline-status', 'offline-status-label', 'offline-status-text', 'offline-workspace-retry'].map(id => [id, { dataset: {} }]));
+    const elements = Object.fromEntries(['offline-status', 'offline-status-label'].map(id => [id, { dataset: {} }]));
     const stored = new Map();
     const context = {
         URL, AbortController, navigator: { onLine: true },
@@ -18,14 +18,14 @@ function setup() {
     };
     context.window = context;
     vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../public/js/offline-handler.js'), 'utf8'), context);
-    return { app: context.offlineApp, stored, elements };
+    return { app: context.offlineApp, stored, elements, context };
 }
 
 test('a cached offline start screen alone never claims offline pages are ready', async () => {
     const s = setup(); await s.app.render();
     assert.equal(s.app.ready, true);
     assert.equal(s.app.workspaceState, 'pending');
-    assert.match(s.elements['offline-status-text'].textContent, /pages are not ready/);
+    assert.equal(s.elements['offline-status'].hidden, true);
 });
 
 test('saved incomplete data is limited; completion and matching revision are required for readiness', async () => {
@@ -39,17 +39,44 @@ test('saved incomplete data is limited; completion and matching revision are req
     await s.app.render(); assert.equal(s.app.workspaceState, 'partial');
 });
 
-test('preparation and failure remain visible in the minimized label and allow retry after failure', async () => {
+test('preparation and failure remain silent while online', async () => {
     const s = setup(); s.app.workspacePreparing = true;
+    s.app.networkState = 'online';
     await s.app.render();
-    assert.equal(s.elements['offline-status-label'].textContent, 'Preparing offline access');
-    assert.equal(s.elements['offline-workspace-retry'].hidden, true);
+    assert.equal(s.app.workspaceState, 'preparing');
+    assert.equal(s.elements['offline-status'].hidden, true);
     s.app.workspacePreparing = false; s.app.workspaceError = 'request aborted';
     await s.app.render();
     assert.equal(s.elements['offline-status'].dataset.workspace, 'failed');
-    assert.equal(s.elements['offline-status-label'].textContent, 'Offline setup needs attention');
-    assert.equal(s.elements['offline-workspace-retry'].hidden, false);
-    assert.match(s.elements['offline-status-text'].textContent, /Some pages may be unavailable/);
+    assert.equal(s.elements['offline-status'].hidden, true);
+});
+
+test('disconnection shows only No internet and reconnection hides the badge', async () => {
+    const s = setup();
+    s.context.navigator.onLine = false;
+    await s.app.render();
+    assert.equal(s.elements['offline-status'].hidden, false);
+    assert.equal(s.elements['offline-status-label'].textContent, 'No internet');
+    s.context.navigator.onLine = true;
+    s.app.networkState = 'offline';
+    await s.app.render();
+    assert.equal(s.elements['offline-status'].hidden, false);
+    s.app.networkState = 'online';
+    await s.app.render();
+    assert.equal(s.elements['offline-status'].hidden, true);
+});
+
+test('locked offline access does not show a connectivity warning when the server is reachable', async () => {
+    const s = setup();
+    s.context.offlineStore.identity = async () => { throw new Error('Session expired'); };
+    s.app.networkState = 'online';
+    await s.app.render();
+    assert.equal(s.app.authorized, false);
+    assert.equal(s.elements['offline-status'].hidden, true);
+    s.app.networkState = 'offline';
+    await s.app.render();
+    assert.equal(s.elements['offline-status'].hidden, false);
+    assert.equal(s.elements['offline-status-label'].textContent, 'No internet');
 });
 
 test('offline visits recover readiness from saved progress and template errors prevent a ready claim', async () => {

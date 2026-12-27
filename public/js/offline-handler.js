@@ -90,7 +90,6 @@
                 }
             }
         } catch (error) { /* Cache storage may be unavailable in this browser. */ }
-        const state = !app.authorized ? 'locked' : app.connected ? 'online' : 'offline';
         let workspaceState = 'pending';
         if (app.authorized) {
             try {
@@ -123,78 +122,27 @@
         if (!badge && !center && !config.anonymous) {
             badge = document.createElement('div');
             badge.id = 'offline-status';
-            badge.className = 'offline-status no-print';
+            badge.className = 'offline-status is-minimized no-print';
+            badge.hidden = true;
             badge.setAttribute('role', 'status');
             badge.setAttribute('aria-live', 'polite');
             const header = document.createElement('div');
             header.className = 'offline-status-header';
             const label = document.createElement('span');
             label.id = 'offline-status-label';
-            const toggle = document.createElement('button');
-            toggle.type = 'button';
-            toggle.className = 'offline-status-toggle';
-            toggle.setAttribute('aria-controls', 'offline-status-details');
-            // Detailed offline-preparation content is hidden from the floating badge.
-            // header.append(label, toggle);
             header.append(label);
-            const details = document.createElement('div');
-            details.id = 'offline-status-details';
-            const setMinimized = minimized => {
-                details.hidden = minimized;
-                badge.classList.toggle('is-minimized', minimized);
-                toggle.textContent = minimized ? '+' : '\u2212';
-                toggle.setAttribute('aria-expanded', String(!minimized));
-                toggle.setAttribute('aria-label', minimized ? 'Expand offline status' : 'Minimize offline status');
-                toggle.title = minimized ? 'Expand' : 'Minimize';
-            };
-            let minimized = false;
-            try { minimized = sessionStorage.getItem('offline-status-minimized') === 'true'; } catch (error) { /* Storage disabled. */ }
-            setMinimized(minimized);
-            toggle.addEventListener('click', () => {
-                setMinimized(!details.hidden);
-                badge.repositionOfflineStatus?.();
-                try { sessionStorage.setItem('offline-status-minimized', String(details.hidden)); } catch (error) { /* Storage disabled. */ }
-            });
-            const text = document.createElement('span');
-            text.id = 'offline-status-text';
-            details.append(text);
-            const link = document.createElement('a');
-            link.href = config.offlineUrl || new URL('offline.html', document.baseURI).href;
-            link.textContent = 'Offline workspace';
-            details.append(link);
-            const retry = document.createElement('button');
-            retry.id = 'offline-workspace-retry';
-            retry.type = 'button';
-            retry.className = 'offline-workspace-retry';
-            retry.textContent = 'Retry offline setup';
-            retry.addEventListener('click', async () => {
-                retry.disabled = true;
-                try {
-                    if (!app.connected) await check();
-                    if (app.connected) await window.offlineWorkspace?.start();
-                } finally { await render(); }
-            });
-            details.append(retry);
-            // badge.append(header, details);
             badge.append(header);
             document.body.append(badge);
             badge.repositionOfflineStatus = makeStatusMovable(badge, header);
         }
         if (badge) {
-            badge.dataset.state = state;
+            // Preparation and access checks continue silently; only connectivity is shown here.
+            const offline = !navigator.onLine || app.networkState === 'offline';
+            badge.hidden = !offline;
+            badge.dataset.state = offline ? 'offline' : app.networkState;
             badge.dataset.workspace = workspaceState;
-            document.getElementById('offline-status-label').textContent = state === 'locked'
-                ? 'Offline access locked' : ({ pending: 'Offline setup pending', preparing: 'Preparing offline access',
-                    partial: 'Offline access limited', failed: 'Offline setup needs attention', ready: 'Offline access ready' })[workspaceState];
-            // Floating preparation details are intentionally not mounted above.
-            const statusText = document.getElementById('offline-status-text');
-            if (statusText) statusText.textContent = message;
+            document.getElementById('offline-status-label').textContent = 'No internet';
             badge.repositionOfflineStatus?.();
-            const retry = document.getElementById('offline-workspace-retry');
-            if (retry) {
-                retry.hidden = !app.authorized || workspaceState === 'ready' || workspaceState === 'preparing';
-                retry.disabled = !navigator.onLine;
-            }
         }
         if (center) {
             document.getElementById('offline-message').textContent = message;
