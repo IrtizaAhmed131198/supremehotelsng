@@ -3,7 +3,6 @@
 @section('content')
     @include('hms::layouts.nav')
     <section class="content no-print">
-        <h1 class="tw-text-xl md:tw-text-3xl tw-font-bold tw-text-black tw-mb-4">Room Reservation Dashboard</h1>
         <div class="tw-flex tw-flex-wrap tw-gap-2 tw-mb-4">
             @can('hms.room_status')<a class="tw-dw-btn tw-dw-btn-default tw-dw-btn-outline tw-rounded-full" href="{{ action([\Modules\Hms\Http\Controllers\RoomController::class,'room_status']) }}">Room Status</a>@endcan
             @can('hms.housekeeping_view')<a class="tw-dw-btn tw-dw-btn-default tw-dw-btn-outline tw-rounded-full" href="{{ route('hms.housekeeping.dashboard') }}">Housekeeping Dashboard</a>@endcan
